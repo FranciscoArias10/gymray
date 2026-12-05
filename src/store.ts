@@ -29,6 +29,7 @@ export type Entry = {
   ts: number
 }
 export type Closing = { day: string; expected: number; counted: number; ts: number }
+export type Opening = { day: string; amount: number; ts: number }
 
 export type StaffMember = {
   id: string
@@ -92,10 +93,11 @@ export type GymData = {
   clients: Client[]
   entries: Entry[]
   closings: Closing[]
+  openings: Opening[]
   staff: StaffMember[]
   cashMovements: CashMovement[]
 }
-type Root = { gyms: GymData[]; session: Session }
+type Root = { gyms: GymData[]; session: Session; adminPassword?: string }
 
 const KEY = 'gymray-v1'
 const DAY = 86400000
@@ -222,24 +224,28 @@ export function purgeStale(r: Root, now = Date.now()): Root {
 export function cashSummaryForDay(g: GymData, day = dayKey(Date.now())) {
   const entries = g.entries.filter((e) => dayKey(e.ts) === day)
   const moves = g.cashMovements.filter((m) => dayKey(m.ts) === day)
+  const openings = (g.openings ?? []).filter((o) => o.day === day)
   const salesTotal = entries.reduce((s, e) => s + e.amount, 0)
   const cashSales = entries
     .filter((e) => e.method === 'efectivo')
     .reduce((s, e) => s + e.amount, 0)
   const transferSales = salesTotal - cashSales
+  const opening = openings.reduce((s, o) => s + o.amount, 0)
   const deposits = moves
     .filter((m) => m.kind === 'deposit')
     .reduce((s, m) => s + m.amount, 0)
   const withdrawals = moves
     .filter((m) => m.kind === 'withdrawal')
     .reduce((s, m) => s + m.amount, 0)
-  const cashInDrawer = Math.round((cashSales + deposits - withdrawals) * 100) / 100
+  const cashInDrawer = Math.round((opening + cashSales + deposits - withdrawals) * 100) / 100
   return {
     entries,
     moves,
+    openings,
     salesTotal,
     cashSales,
     transferSales,
+    opening,
     deposits,
     withdrawals,
     cashInDrawer,
@@ -331,6 +337,7 @@ const EMPTY_GYM: GymData = {
   clients: [],
   entries: [],
   closings: [],
+  openings: [],
   staff: [],
   cashMovements: [],
 }
@@ -361,6 +368,7 @@ export function useGym() {
             const gyms = parsed.gyms.map((g) => ({
               ...g,
               purgeDays: g.purgeDays ?? 2,
+              openings: g.openings ?? [],
               staff: g.staff ?? [],
               cashMovements: g.cashMovements ?? [],
             }))
@@ -376,7 +384,7 @@ export function useGym() {
               const staff = found?.staff.find((s) => s.id === targetStaffId)
               if (!found || !staff || !staff.active) session = null
             }
-            setRoot(purgeStale({ gyms, session }))
+            setRoot(purgeStale({ gyms, session, adminPassword: parsed.adminPassword }))
           }
         } catch {}
       })
@@ -518,10 +526,23 @@ export function useGym() {
     [upd],
   )
 
-  const openDay = useCallback(() => {
-    const today = dayKey(Date.now())
-    updOwner((g) => ({ ...g, closings: g.closings.filter((x) => x.day !== today) }))
-  }, [updOwner])
+  const openDay = useCallback(
+    (amount: number) => {
+      const now = Date.now()
+      const today = dayKey(now)
+      const opening: Opening = {
+        day: today,
+        amount: Math.round(amount * 100) / 100,
+        ts: now,
+      }
+      updOwner((g) => ({
+        ...g,
+        closings: g.closings.filter((x) => x.day !== today),
+        openings: [...(g.openings ?? []).filter((x) => x.day !== today), opening],
+      }))
+    },
+    [updOwner],
+  )
 
   const updateSettings = useCallback(
     (patch: Partial<Pick<GymData, 'name' | 'city' | 'price' | 'accent' | 'logo' | 'plans' | 'purgeDays'>>) =>
@@ -596,7 +617,7 @@ export function useGym() {
   const login = useCallback(
     (email: string, password: string): string | null => {
       const e = email.trim().toLowerCase()
-      if (e === ADMIN_LOGIN.email && password === ADMIN_LOGIN.password) {
+      if (e === ADMIN_LOGIN.email && password === (root.adminPassword ?? ADMIN_LOGIN.password)) {
         setRoot((r) => ({ ...r, session: { role: 'admin' } }))
         return null
       }
@@ -620,10 +641,57 @@ export function useGym() {
       }
       return 'Correo o contraseña incorrectos.'
     },
-    [root.gyms],
+    [root.gyms, root.adminPassword],
   )
 
   const logout = useCallback(() => setRoot((r) => ({ ...r, session: null })), [])
+
+  /** Indica si un correo pertenece a una cuenta (admin, dueño o recepcionista). */
+  const accountExists = useCallback(
+    (email: string) => {
+      const e = email.trim().toLowerCase()
+      if (e === ADMIN_LOGIN.email) return true
+      return root.gyms.some(
+        (g) =>
+          g.email.toLowerCase() === e ||
+          g.staff.some((s) => s.email.toLowerCase() === e),
+      )
+    },
+    [root.gyms],
+  )
+
+  /** Cambia la contraseña de la cuenta asociada a un correo. */
+  const resetPassword = useCallback(
+    (email: string, password: string): string | null => {
+      const e = email.trim().toLowerCase()
+      if (!e) return 'Escribe un correo válido.'
+      if (e === ADMIN_LOGIN.email) {
+        setRoot((r) => ({ ...r, adminPassword: password }))
+        return null
+      }
+      const exists = root.gyms.some(
+        (g) =>
+          g.email.toLowerCase() === e ||
+          g.staff.some((s) => s.email.toLowerCase() === e),
+      )
+      if (!exists) return 'No existe una cuenta con ese correo.'
+      setRoot((r) => ({
+        ...r,
+        gyms: r.gyms.map((g) => {
+          if (g.email.toLowerCase() === e) return { ...g, password }
+          if (g.staff.some((s) => s.email.toLowerCase() === e)) {
+            return {
+              ...g,
+              staff: g.staff.map((s) => (s.email.toLowerCase() === e ? { ...s, password } : s)),
+            }
+          }
+          return g
+        }),
+      }))
+      return null
+    },
+    [root.gyms],
+  )
 
   const makeGym = (
     d: {
@@ -660,6 +728,7 @@ export function useGym() {
     clients: [],
     entries: [],
     closings: [],
+    openings: [],
     staff: [],
     cashMovements: [],
   })
@@ -770,6 +839,8 @@ export function useGym() {
     removeCashMovement,
     login,
     logout,
+    accountExists,
+    resetPassword,
     signup,
     adminCreateGym,
     registerPayment,

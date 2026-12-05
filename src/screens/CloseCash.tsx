@@ -9,10 +9,12 @@ export default function CloseCash({
   gym,
   onClose,
   onDone,
+  onOpenCash,
 }: {
   gym: Gym
   onClose: () => void
   onDone: (m: string) => void
+  onOpenCash?: () => void
 }) {
   const accent = useAccent()
   const today = dayKey(Date.now())
@@ -20,7 +22,7 @@ export default function CloseCash({
   const summary = cashSummaryForDay(gym, today)
   const expected = summary.cashInDrawer
   const transfer = summary.transferSales
-  const hasCashMoves = summary.deposits > 0 || summary.withdrawals > 0
+  const hasCashMoves = summary.opening > 0 || summary.deposits > 0 || summary.withdrawals > 0
 
   const [val, setVal] = useState(existing ? String(existing.counted) : '')
   const counted = parseFloat(val.replace(',', '.'))
@@ -46,6 +48,14 @@ export default function CloseCash({
             <Text style={styles.breakdownKey}>Ventas en efectivo</Text>
             <Text style={styles.breakdownVal}>{money(summary.cashSales)}</Text>
           </View>
+          {summary.opening > 0 && (
+            <View style={styles.breakdownRow}>
+              <Text style={styles.breakdownKey}>+ Fondo de apertura</Text>
+              <Text style={[styles.breakdownVal, { color: accent }]}>
+                +{money(summary.opening)}
+              </Text>
+            </View>
+          )}
           {summary.deposits > 0 && (
             <View style={styles.breakdownRow}>
               <Text style={styles.breakdownKey}>+ Fondo dejado (vueltos)</Text>
@@ -107,10 +117,7 @@ export default function CloseCash({
 
       {existing && gym.isOwner && (
         <Pressable
-          onPress={() => {
-            gym.openDay()
-            onDone('Caja abierta')
-          }}
+          onPress={() => onOpenCash?.()}
           style={({ pressed }) => [
             styles.reopenBtn,
             {

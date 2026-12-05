@@ -48,6 +48,7 @@ export default function Home({
   onPick,
   onSwitch,
   onCashMove,
+  onOpenCash,
   onToast,
   isReceptionist,
   readOnly,
@@ -58,6 +59,7 @@ export default function Home({
   onPick: (id: string) => void
   onSwitch?: () => void
   onCashMove?: (kind: CashMoveKind) => void
+  onOpenCash?: () => void
   onToast?: (m: string) => void
   isReceptionist?: boolean
   readOnly: boolean
@@ -86,7 +88,7 @@ export default function Home({
     ...entries.map((e) => ({ kind: 'entry' as const, ts: e.ts, item: e })),
     ...moves.map((m) => ({ kind: 'move' as const, ts: m.ts, item: m })),
   ].sort((a, b) => b.ts - a.ts)
-  const hasCashMoves = summary.deposits > 0 || summary.withdrawals > 0
+  const hasCashMoves = summary.opening > 0 || summary.deposits > 0 || summary.withdrawals > 0
   const dayN = entries.filter((e) => e.kind === 'day').length
   const memberN = entries.filter((e) => e.kind === 'member').length
   const saleN = entries.filter((e) => e.kind === 'sale').length
@@ -223,6 +225,7 @@ export default function Home({
               <View style={styles.cashMovesStrip}>
                 <Text style={styles.cashMovesStripText}>
                   Ventas {money(summary.cashSales)}
+                  {summary.opening > 0 ? `  ·  Apertura +${money(summary.opening)}` : ''}
                   {summary.deposits > 0 ? `  ·  Fondo +${money(summary.deposits)}` : ''}
                   {summary.withdrawals > 0 ? `  ·  Retiros -${money(summary.withdrawals)}` : ''}
                 </Text>
@@ -399,10 +402,7 @@ export default function Home({
             (closed && !isReceptionist ? (
               <View style={styles.cashToggleRow}>
                 <Pressable
-                  onPress={() => {
-                    gym.openDay()
-                    onToast?.('Caja abierta')
-                  }}
+                  onPress={() => onOpenCash?.()}
                   style={({ pressed }) => [
                     styles.openCashBtn,
                     {

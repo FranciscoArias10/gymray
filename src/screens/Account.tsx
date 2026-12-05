@@ -504,7 +504,9 @@ const styles = StyleSheet.create({
     marginHorizontal: 20,
   },
   cardDesktop: {
-    width: '48.5%',
+    flexBasis: '47%',
+    flexGrow: 1,
+    minWidth: 280,
   },
   gymHeader: {
     flexDirection: 'row',
@@ -637,17 +639,20 @@ const styles = StyleSheet.create({
   },
   actionsWrap: {
     marginTop: 16,
+    flexDirection: 'row',
     gap: 10,
   },
   actionsDesktop: {
     maxWidth: 448,
   },
   logoutBtn: {
+    flex: 1,
     borderRadius: 22,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.12)',
     paddingVertical: 14,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   logoutBtnText: {
     fontFamily: fonts.sansSemiBold,
@@ -655,6 +660,7 @@ const styles = StyleSheet.create({
     color: colors.bone,
   },
   deleteBtn: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',

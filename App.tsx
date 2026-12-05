@@ -33,6 +33,7 @@ import CloseCash from './src/screens/CloseCash'
 import History from './src/screens/History'
 import Home from './src/screens/Home'
 import Login from './src/screens/Login'
+import OpenCash from './src/screens/OpenCash'
 import { ACCENTS, billingStatus, useGym, type CashMoveKind, type Gym } from './src/store'
 import { AccentContext, alpha, colors, fonts, useAccent, useIsDesktop } from './src/theme'
 import { GymBadge } from './src/ui'
@@ -222,6 +223,7 @@ function AppShell() {
   const [tab, setTab] = useState<Tab>('home')
   const [checkIn, setCheckIn] = useState<{ clientId?: string; startNew?: boolean } | null>(null)
   const [closing, setClosing] = useState(false)
+  const [opening, setOpening] = useState(false)
   const [cashMove, setCashMove] = useState<CashMoveKind | null>(null)
   const [toast, setToast] = useState<string | null>(null)
 
@@ -243,6 +245,7 @@ function AppShell() {
     setTab('home')
     setCheckIn(null)
     setClosing(false)
+    setOpening(false)
     setCashMove(null)
   }, [sessionKey])
 
@@ -315,6 +318,7 @@ function AppShell() {
               onPick={(id) => guarded({ clientId: id })}
               onSwitch={isReceptionist ? undefined : () => setTab('account')}
               onCashMove={isReceptionist ? undefined : (kind) => setCashMove(kind)}
+              onOpenCash={isReceptionist ? undefined : () => setOpening(true)}
               onToast={setToast}
               readOnly={readOnly}
             />
@@ -387,6 +391,22 @@ function AppShell() {
             onClose={() => setClosing(false)}
             onDone={(m) => {
               setClosing(false)
+              setToast(m)
+            }}
+            onOpenCash={() => {
+              setClosing(false)
+              setOpening(true)
+            }}
+          />
+        )}
+
+        {opening && (
+          <OpenCash
+            key={gym.id}
+            gym={gym}
+            onClose={() => setOpening(false)}
+            onDone={(m) => {
+              setOpening(false)
               setToast(m)
             }}
           />

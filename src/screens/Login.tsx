@@ -17,6 +17,7 @@ import { GymRayLogo } from '../icons'
 import { type Gym } from '../store'
 import { alpha, colors, fonts, useAccent, useIsDesktop } from '../theme'
 import { PrimaryButton, StripeCircle, StyledInput } from '../ui'
+import PasswordRecovery from './PasswordRecovery'
 
 const gymBg = require('../assets/gym-bg.png')
 const BG_W = 1264
@@ -26,8 +27,10 @@ export default function Login({ gym }: { gym: Gym }) {
   const accent = useAccent()
   const isDesktop = useIsDesktop()
   const [mode, setMode] = useState<'login' | 'signup'>('login')
-  const [f, setF] = useState({ name: '', city: '', price: '2.50', email: '', password: '' })
+  const [f, setF] = useState({ name: '', city: '', price: '', email: '', password: '' })
   const [err, setErr] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+  const [recovery, setRecovery] = useState(false)
   const [bgSize, setBgSize] = useState({ w: 0, h: 0 })
   const kbAnim = useRef(new Animated.Value(0)).current
   const price = parseFloat(f.price.replace(',', '.'))
@@ -211,6 +214,7 @@ export default function Login({ gym }: { gym: Gym }) {
                       onPress={() => {
                         setMode(id)
                         setErr(null)
+                        setNotice(null)
                       }}
                       style={[styles.tabBtn, active && styles.tabBtnActive]}
                     >
@@ -263,6 +267,27 @@ export default function Login({ gym }: { gym: Gym }) {
                   onSubmitEditing={submit}
                 />
 
+                {mode === 'login' && (
+                  <Pressable
+                    onPress={() => {
+                      setRecovery(true)
+                      setErr(null)
+                      setNotice(null)
+                    }}
+                    style={styles.forgotBtn}
+                  >
+                    <Text style={[styles.forgotText, { color: accent }]}>
+                      ¿Olvidaste tu contraseña?
+                    </Text>
+                  </Pressable>
+                )}
+
+                {notice && (
+                  <View style={[styles.noticeBox, { backgroundColor: alpha(accent, 0.12) }]}>
+                    <Text style={[styles.noticeText, { color: accent }]}>{notice}</Text>
+                  </View>
+                )}
+
                 {err && (
                   <View style={styles.errBox}>
                     <Text style={styles.errText}>{err}</Text>
@@ -277,6 +302,18 @@ export default function Login({ gym }: { gym: Gym }) {
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
+
+      {recovery && (
+        <PasswordRecovery
+          gym={gym}
+          onClose={() => setRecovery(false)}
+          onDone={(m) => {
+            setRecovery(false)
+            setMode('login')
+            setNotice(m)
+          }}
+        />
+      )}
     </View>
   )
 }
@@ -439,5 +476,22 @@ const styles = StyleSheet.create({
     fontFamily: fonts.sansRegular,
     fontSize: 14,
     color: colors.ember,
+  },
+  noticeBox: {
+    borderRadius: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  noticeText: {
+    fontFamily: fonts.sansRegular,
+    fontSize: 14,
+  },
+  forgotBtn: {
+    alignSelf: 'flex-end',
+    paddingVertical: 2,
+  },
+  forgotText: {
+    fontFamily: fonts.sansSemiBold,
+    fontSize: 13,
   },
 })

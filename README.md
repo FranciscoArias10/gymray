@@ -37,6 +37,26 @@ Aplicación móvil de gestión para gimnasios construida con **Expo + React Nati
 npm install
 ```
 
+## Recuperación de contraseña (EmailJS)
+
+La app permite recuperar la contraseña de cualquier cuenta (dueño, recepcionista o admin) mediante un código de 6 dígitos enviado por correo. El envío usa **EmailJS** (no requiere backend).
+
+1. Crea una cuenta gratis en <https://dashboard.emailjs.com/>.
+2. Agrega un **servicio de correo** (por ejemplo Gmail) y anota su `Service ID`.
+3. Crea una **plantilla** de correo que use las variables `{{to_email}}` y `{{code}}`. Anota su `Template ID`.
+4. En *Account → General* copia tu **Public Key**.
+5. Copia `.env.example` a `.env` y rellena los valores:
+
+```bash
+EXPO_PUBLIC_EMAILJS_SERVICE_ID=service_xxxxxx
+EXPO_PUBLIC_EMAILJS_TEMPLATE_ID=template_xxxxxx
+EXPO_PUBLIC_EMAILJS_PUBLIC_KEY=xxxxxxxxxxxx
+```
+
+6. Reinicia el servidor de Expo (`npm start`).
+
+> Si `__DEV__` está activo y las claves no están configuradas, el código se muestra en pantalla en "Modo prueba" para poder probar el flujo. En producción es obligatorio configurar `.env`.
+
 ## Ejecutar el proyecto
 
 ```bash
