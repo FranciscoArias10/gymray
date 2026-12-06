@@ -30,6 +30,7 @@ export default function Login({ gym }: { gym: Gym }) {
   const [f, setF] = useState({ name: '', city: '', price: '', email: '', password: '' })
   const [err, setErr] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
   const [recovery, setRecovery] = useState(false)
   const [bgSize, setBgSize] = useState({ w: 0, h: 0 })
   const kbAnim = useRef(new Animated.Value(0)).current
@@ -77,10 +78,14 @@ export default function Login({ gym }: { gym: Gym }) {
   const kbTranslateX = kbAnim.interpolate({ inputRange: [0, 1], outputRange: [0, -0.025 * rw] })
   const kbTranslateY = kbAnim.interpolate({ inputRange: [0, 1], outputRange: [0, -0.015 * rh] })
 
-  const submit = () => {
+  const submit = async () => {
+    if (busy) return
     setErr(null)
+    setNotice(null)
     if (mode === 'login') {
-      setErr(gym.login(f.email, f.password))
+      setBusy(true)
+      setErr(await gym.login(f.email, f.password))
+      setBusy(false)
       return
     }
     if (f.name.trim().length < 2) {
@@ -91,23 +96,25 @@ export default function Login({ gym }: { gym: Gym }) {
       setErr('Escribe un correo válido.')
       return
     }
-    if (f.password.length < 4) {
-      setErr('La contraseña debe tener al menos 4 caracteres.')
+    if (f.password.length < 6) {
+      setErr('La contraseña debe tener al menos 6 caracteres.')
       return
     }
     if (!(price > 0)) {
       setErr('Escribe un precio de entrada válido.')
       return
     }
-    setErr(
-      gym.signup({
-        name: f.name.trim(),
-        city: f.city.trim(),
-        price: Math.round(price * 100) / 100,
-        email: f.email.trim(),
-        password: f.password,
-      }),
-    )
+    setBusy(true)
+    const res = await gym.signup({
+      name: f.name.trim(),
+      city: f.city.trim(),
+      price: Math.round(price * 100) / 100,
+      email: f.email.trim(),
+      password: f.password,
+    })
+    setBusy(false)
+    setErr(res.error ?? null)
+    setNotice(res.notice ?? null)
   }
 
   return (
@@ -294,8 +301,14 @@ export default function Login({ gym }: { gym: Gym }) {
                   </View>
                 )}
 
-                <PrimaryButton onPress={submit}>
-                  {mode === 'login' ? 'Entrar' : 'Empezar 30 días gratis'}
+                <PrimaryButton disabled={busy} onPress={submit}>
+                  {busy
+                    ? mode === 'login'
+                      ? 'Entrando…'
+                      : 'Creando…'
+                    : mode === 'login'
+                      ? 'Entrar'
+                      : 'Empezar 30 días gratis'}
                 </PrimaryButton>
               </View>
             </View>
