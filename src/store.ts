@@ -1,5 +1,27 @@
-import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { AppState } from 'react-native'
+import {
+  deleteCashMovement,
+  deleteClosing,
+  deleteEntry,
+  deleteStaffAccount,
+  deleteStaffMember,
+  fetchAccount,
+  invokeEdgeFunction,
+  saveBilling,
+  saveCashMovement,
+  saveClient,
+  saveClosing,
+  saveEntry,
+  saveOpening,
+  savePayment,
+  savePlans,
+  setStaffActive,
+  updateGym,
+  purgeClients,
+  type Account,
+} from './db'
+import { supabase, supabaseConfigured } from './supabase'
 import { cleanPersonName } from './validation'
 
 export const SOON_DAYS = 5
@@ -71,7 +93,6 @@ export type Session =
   | { role: 'receptionist'; gymId: string; staffId: string }
   | null
 
-export const ADMIN_LOGIN = { email: 'admin@gymray.app', password: 'admin123' }
 export const DEFAULT_SETUP = 100
 export const DEFAULT_MONTHLY = 15
 export const TRIAL_DAYS = 30
@@ -97,12 +118,12 @@ export type GymData = {
   staff: StaffMember[]
   cashMovements: CashMovement[]
 }
-type Root = { gyms: GymData[]; session: Session; adminPassword?: string }
+type Root = { gyms: GymData[]; session: Session }
 
-const KEY = 'gymray-v1'
 const DAY = 86400000
 let seq = 0
-const uid = (p: string) => `${p}${Date.now().toString(36)}${(seq++).toString(36)}`
+const uid = (p: string) =>
+  `${p}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}${(seq++).toString(36)}`
 
 export const DEFAULT_PLANS: Plan[] = [
   { id: 'semanal', name: 'Semanal', days: 7, price: 10 },
@@ -342,72 +363,70 @@ const EMPTY_GYM: GymData = {
   cashMovements: [],
 }
 
-function emailTaken(gyms: GymData[], email: string): boolean {
-  const normalized = email.trim().toLowerCase()
-  if (normalized === ADMIN_LOGIN.email.toLowerCase()) return true
-  return gyms.some(
-    (g) =>
-      g.email.toLowerCase() === normalized ||
-      g.staff.some((s) => s.email.toLowerCase() === normalized),
-  )
-}
-
 export function useGym() {
   const [root, setRoot] = useState<Root>(initialState)
   const [hydrated, setHydrated] = useState(false)
   const hydratedRef = useRef(false)
 
-  useEffect(() => {
-    let mounted = true
-    AsyncStorage.getItem(KEY)
-      .then((raw) => {
-        if (!mounted || !raw) return
-        try {
-          const parsed = JSON.parse(raw) as Root
-          if (Array.isArray(parsed.gyms)) {
-            const gyms = parsed.gyms.map((g) => ({
-              ...g,
-              purgeDays: g.purgeDays ?? 2,
-              openings: g.openings ?? [],
-              staff: g.staff ?? [],
-              cashMovements: g.cashMovements ?? [],
-            }))
-            let session = parsed.session ?? null
-            if (session?.role === 'gym') {
-              const targetGymId = session.gymId
-              const found = gyms.find((g) => g.id === targetGymId)
-              if (!found) session = null
-            } else if (session?.role === 'receptionist') {
-              const targetGymId = session.gymId
-              const targetStaffId = session.staffId
-              const found = gyms.find((g) => g.id === targetGymId)
-              const staff = found?.staff.find((s) => s.id === targetStaffId)
-              if (!found || !staff || !staff.active) session = null
-            }
-            setRoot(purgeStale({ gyms, session, adminPassword: parsed.adminPassword }))
-          }
-        } catch {}
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (mounted) {
-          hydratedRef.current = true
-          setHydrated(true)
-        }
-      })
-    return () => {
-      mounted = false
-    }
+  const applyAccount = useCallback((account: Account) => {
+    setRoot({ gyms: account.gyms, session: account.session })
+  }, [])
+
+  const refresh = useCallback(async () => {
+    const { data } = await supabase.auth.getUser()
+    if (!data.user) return
+    const account = await fetchAccount(data.user.id)
+    setRoot({ gyms: account.gyms, session: account.session })
   }, [])
 
   useEffect(() => {
-    if (!hydrated || !hydratedRef.current) return
-    AsyncStorage.setItem(KEY, JSON.stringify(root)).catch(() => {})
-  }, [root, hydrated])
+    let active = true
+    const boot = async () => {
+      try {
+        if (supabaseConfigured) {
+          const { data } = await supabase.auth.getSession()
+          if (data.session?.user) {
+            const account = await fetchAccount(data.session.user.id)
+            if (active) applyAccount(account)
+          }
+        }
+      } catch (e) {
+        console.warn('[supabase] session', e)
+      } finally {
+        if (active) {
+          hydratedRef.current = true
+          setHydrated(true)
+        }
+      }
+    }
+    void boot()
 
-  // Limpieza automática de clientes de un solo día.
+    const { data } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'SIGNED_OUT' && active) setRoot(initialState())
+    })
+
+    return () => {
+      active = false
+      data.subscription.unsubscribe()
+    }
+  }, [applyAccount])
+
+  // Limpieza automática de clientes de un solo día (en memoria y en Supabase).
   useEffect(() => {
-    const t = setInterval(() => setRoot((r) => purgeStale(r)), 5 * 60 * 1000)
+    const t = setInterval(() => {
+      setRoot((r) => {
+        const next = purgeStale(r)
+        if (next === r) return r
+        for (const g of next.gyms) {
+          const prev = r.gyms.find((x) => x.id === g.id)
+          if (!prev) continue
+          const kept = new Set(g.clients.map((c) => c.id))
+          const gone = prev.clients.filter((c) => !kept.has(c.id)).map((c) => c.id)
+          if (gone.length) void purgeClients(g.id, gone)
+        }
+        return next
+      })
+    }, 5 * 60 * 1000)
     return () => clearInterval(t)
   }, [])
 
@@ -426,25 +445,96 @@ export function useGym() {
     () => (staffId ? active.staff.find((s) => s.id === staffId) : undefined),
     [active.staff, staffId],
   )
+  const currentGymId =
+    root.session?.role === 'gym' || root.session?.role === 'receptionist'
+      ? root.session.gymId
+      : null
+
+  // Sincronización multi-dispositivo (Realtime + volver a primer plano).
+  const lastLocalWriteRef = useRef(0)
+  const markLocalWrite = useCallback(() => {
+    lastLocalWriteRef.current = Date.now()
+  }, [])
+
+  useEffect(() => {
+    if (!supabaseConfigured || !root.session) return
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const scheduleRefresh = () => {
+      if (timer) clearTimeout(timer)
+      const elapsed = Date.now() - lastLocalWriteRef.current
+      const wait = elapsed < 1500 ? 1800 : 600
+      timer = setTimeout(() => {
+        void refresh()
+      }, wait)
+    }
+
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') scheduleRefresh()
+    })
+
+    if (!currentGymId) {
+      return () => {
+        if (timer) clearTimeout(timer)
+        sub.remove()
+      }
+    }
+
+    const tables = [
+      'gyms',
+      'billing',
+      'plans',
+      'clients',
+      'entries',
+      'closings',
+      'openings',
+      'cash_movements',
+      'gym_members',
+      'payments',
+    ]
+    const channel = supabase.channel(`gym-sync-${currentGymId}`)
+    for (const table of tables) {
+      const filter = table === 'gyms' ? `id=eq.${currentGymId}` : `gym_id=eq.${currentGymId}`
+      channel.on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table, filter },
+        scheduleRefresh,
+      )
+    }
+    channel.subscribe()
+
+    return () => {
+      if (timer) clearTimeout(timer)
+      sub.remove()
+      void supabase.removeChannel(channel)
+    }
+  }, [currentGymId, root.session, refresh])
 
   /** Aplica un cambio al gimnasio con sesión iniciada (dueño o recepcionista). */
-  const upd = useCallback((fn: (g: GymData) => GymData) => {
-    setRoot((r) => {
-      const id =
-        r.session?.role === 'gym' || r.session?.role === 'receptionist' ? r.session.gymId : null
-      if (!id) return r
-      return { ...r, gyms: r.gyms.map((g) => (g.id === id ? fn(g) : g)) }
-    })
-  }, [])
+  const upd = useCallback(
+    (fn: (g: GymData) => GymData) => {
+      markLocalWrite()
+      setRoot((r) => {
+        const id =
+          r.session?.role === 'gym' || r.session?.role === 'receptionist' ? r.session.gymId : null
+        if (!id) return r
+        return { ...r, gyms: r.gyms.map((g) => (g.id === id ? fn(g) : g)) }
+      })
+    },
+    [markLocalWrite],
+  )
 
   /** Aplica un cambio exclusivo del dueño del gimnasio. */
-  const updOwner = useCallback((fn: (g: GymData) => GymData) => {
-    setRoot((r) => {
-      if (r.session?.role !== 'gym') return r
-      const id = r.session.gymId
-      return { ...r, gyms: r.gyms.map((g) => (g.id === id ? fn(g) : g)) }
-    })
-  }, [])
+  const updOwner = useCallback(
+    (fn: (g: GymData) => GymData) => {
+      markLocalWrite()
+      setRoot((r) => {
+        if (r.session?.role !== 'gym') return r
+        const id = r.session.gymId
+        return { ...r, gyms: r.gyms.map((g) => (g.id === id ? fn(g) : g)) }
+      })
+    },
+    [markLocalWrite],
+  )
 
   const addClient = useCallback(
     (data: { name: string; phone: string; cedula: string }) => {
@@ -455,9 +545,10 @@ export function useGym() {
         name: cleanPersonName(data.name),
       }
       upd((g) => ({ ...g, clients: [client, ...g.clients] }))
+      if (currentGymId) void saveClient(currentGymId, client)
       return client
     },
-    [upd],
+    [upd, currentGymId],
   )
 
   /** Entrada de un cliente: pagada del día o gratis si es socio activo. */
@@ -473,9 +564,10 @@ export function useGym() {
         ts: Date.now(),
       }
       upd((g) => ({ ...g, entries: [...g.entries, entry] }))
+      if (currentGymId) void saveEntry(currentGymId, entry)
       return entry
     },
-    [upd, active.price],
+    [upd, active.price, currentGymId],
   )
 
   /** Vende o renueva una membresía. Si sigue vigente, se suma al final de la actual. */
@@ -508,13 +600,21 @@ export function useGym() {
         clients: g.clients.map((c) => (c.id === client.id ? { ...c, membership } : c)),
         entries: visit ? [...g.entries, sale, visit] : [...g.entries, sale],
       }))
+      if (currentGymId) {
+        void saveClient(currentGymId, { ...client, membership })
+        void saveEntry(currentGymId, sale)
+        if (visit) void saveEntry(currentGymId, visit)
+      }
       return { membership, plan }
     },
-    [upd],
+    [upd, currentGymId],
   )
 
   const removeEntry = useCallback(
-    (id: string) => upd((g) => ({ ...g, entries: g.entries.filter((e) => e.id !== id) })),
+    (id: string) => {
+      upd((g) => ({ ...g, entries: g.entries.filter((e) => e.id !== id) }))
+      void deleteEntry(id)
+    },
     [upd],
   )
 
@@ -522,8 +622,9 @@ export function useGym() {
     (expected: number, counted: number) => {
       const c: Closing = { day: dayKey(Date.now()), expected, counted, ts: Date.now() }
       upd((g) => ({ ...g, closings: [...g.closings.filter((x) => x.day !== c.day), c] }))
+      if (currentGymId) void saveClosing(currentGymId, c)
     },
-    [upd],
+    [upd, currentGymId],
   )
 
   const openDay = useCallback(
@@ -540,49 +641,81 @@ export function useGym() {
         closings: g.closings.filter((x) => x.day !== today),
         openings: [...(g.openings ?? []).filter((x) => x.day !== today), opening],
       }))
+      if (currentGymId) {
+        void saveOpening(currentGymId, opening)
+        void deleteClosing(currentGymId, today)
+      }
     },
-    [updOwner],
+    [updOwner, currentGymId],
   )
 
   const updateSettings = useCallback(
-    (patch: Partial<Pick<GymData, 'name' | 'city' | 'price' | 'accent' | 'logo' | 'plans' | 'purgeDays'>>) =>
-      updOwner((g) => ({ ...g, ...patch })),
-    [updOwner],
+    (patch: Partial<Pick<GymData, 'name' | 'city' | 'price' | 'accent' | 'logo' | 'plans' | 'purgeDays'>>) => {
+      updOwner((g) => ({ ...g, ...patch }))
+      if (!currentGymId) return
+      const row: Record<string, unknown> = {}
+      if (patch.name !== undefined) row.name = patch.name
+      if (patch.city !== undefined) row.city = patch.city
+      if (patch.price !== undefined) row.price = patch.price
+      if (patch.accent !== undefined) row.accent = patch.accent
+      if (patch.logo !== undefined) row.logo = patch.logo ?? null
+      if (patch.purgeDays !== undefined) row.purge_days = patch.purgeDays
+      if (Object.keys(row).length) void updateGym(currentGymId, row)
+      if (patch.plans) void savePlans(currentGymId, patch.plans)
+    },
+    [updOwner, currentGymId],
   )
 
   // ---------- Recepcionistas (solo dueño) ----------
   const addStaff = useCallback(
-    (d: { name: string; email: string; password: string }): string | null => {
+    async (d: { name: string; email: string; password: string }): Promise<string | null> => {
       if (root.session?.role !== 'gym') return 'Solo el dueño puede crear cuentas.'
+      const gymId = root.session.gymId
       const email = d.email.trim().toLowerCase()
-      if (emailTaken(root.gyms, email)) return 'Ese correo ya está registrado.'
-      const member: StaffMember = {
-        id: uid('s'),
-        name: d.name.trim(),
+      const name = d.name.trim()
+      const memberId = uid('s')
+      const { error } = await invokeEdgeFunction('create-staff', {
+        gym_id: gymId,
+        member_id: memberId,
+        name,
         email,
         password: d.password,
+      })
+      if (error) return error
+      const member: StaffMember = {
+        id: memberId,
+        name,
+        email,
+        password: '',
         active: true,
         createdAt: Date.now(),
       }
       updOwner((g) => ({ ...g, staff: [member, ...g.staff] }))
       return null
     },
-    [root.gyms, root.session, updOwner],
+    [root.session, updOwner],
   )
 
   const toggleStaff = useCallback(
-    (staffId: string) =>
+    (staffId: string) => {
+      const current = active.staff.find((s) => s.id === staffId)
       updOwner((g) => ({
         ...g,
         staff: g.staff.map((s) => (s.id === staffId ? { ...s, active: !s.active } : s)),
-      })),
-    [updOwner],
+      }))
+      if (current) void setStaffActive(staffId, !current.active)
+    },
+    [active.staff, updOwner],
   )
 
   const removeStaff = useCallback(
-    (staffId: string) =>
-      updOwner((g) => ({ ...g, staff: g.staff.filter((s) => s.id !== staffId) })),
-    [updOwner],
+    (staffId: string) => {
+      const gymId = root.session?.role === 'gym' ? root.session.gymId : null
+      updOwner((g) => ({ ...g, staff: g.staff.filter((s) => s.id !== staffId) }))
+      if (gymId) void deleteStaffAccount(gymId, staffId)
+      else void deleteStaffMember(staffId)
+    },
+    [root.session, updOwner],
   )
 
   // ---------- Movimientos de caja (solo dueño) ----------
@@ -599,156 +732,156 @@ export function useGym() {
         ts: Date.now(),
       }
       updOwner((g) => ({ ...g, cashMovements: [...g.cashMovements, move] }))
+      if (currentGymId) void saveCashMovement(currentGymId, move)
       return move
     },
-    [updOwner],
+    [updOwner, currentGymId],
   )
 
   const removeCashMovement = useCallback(
-    (id: string) =>
+    (id: string) => {
       updOwner((g) => ({
         ...g,
         cashMovements: g.cashMovements.filter((m) => m.id !== id),
-      })),
+      }))
+      void deleteCashMovement(id)
+    },
     [updOwner],
   )
 
   // ---------- Cuentas ----------
-  const login = useCallback(
-    (email: string, password: string): string | null => {
-      const e = email.trim().toLowerCase()
-      if (e === ADMIN_LOGIN.email && password === (root.adminPassword ?? ADMIN_LOGIN.password)) {
-        setRoot((r) => ({ ...r, session: { role: 'admin' } }))
-        return null
-      }
-      const g = root.gyms.find((x) => x.email.toLowerCase() === e && x.password === password)
-      if (g) {
-        setRoot((r) => ({ ...r, session: { role: 'gym', gymId: g.id } }))
-        return null
-      }
-      for (const gym of root.gyms) {
-        const staff = gym.staff.find((s) => s.email.toLowerCase() === e && s.password === password)
-        if (staff) {
-          if (!staff.active) {
-            return 'Tu cuenta está desactivada. Comunícate con el dueño del gimnasio.'
-          }
-          setRoot((r) => ({
-            ...r,
-            session: { role: 'receptionist', gymId: gym.id, staffId: staff.id },
-          }))
-          return null
-        }
-      }
-      return 'Correo o contraseña incorrectos.'
+  const login = useCallback(async (email: string, password: string): Promise<string | null> => {
+    if (!supabaseConfigured) {
+      return 'Falta configurar Supabase. Añade las claves en .env y reinicia la app.'
+    }
+    const e = email.trim().toLowerCase()
+    const { data, error } = await supabase.auth.signInWithPassword({ email: e, password })
+    if (error) {
+      const msg = error.message.toLowerCase()
+      if (msg.includes('invalid login')) return 'Correo o contraseña incorrectos.'
+      if (msg.includes('email not confirmed')) return 'Debes confirmar tu correo antes de entrar.'
+      return error.message
+    }
+    if (!data.user) return 'No se pudo iniciar sesión.'
+    const account = await fetchAccount(data.user.id)
+    if (!account.session) {
+      await supabase.auth.signOut()
+      return 'Tu cuenta no está vinculada a ningún gimnasio.'
+    }
+    setRoot({ gyms: account.gyms, session: account.session })
+    return null
+  }, [])
+
+  const logout = useCallback(async () => {
+    setRoot(initialState())
+    await supabase.auth.signOut().catch(() => {})
+  }, [])
+
+  /** Re-autentica al dueño (para confirmar acciones sensibles como borrar un retiro). */
+  const verifyPassword = useCallback(
+    async (password: string): Promise<boolean> => {
+      const email = active.email
+      if (!email || !password) return false
+      const { error } = await supabase.auth.signInWithPassword({ email, password })
+      return !error
     },
-    [root.gyms, root.adminPassword],
+    [active.email],
   )
 
-  const logout = useCallback(() => setRoot((r) => ({ ...r, session: null })), [])
+  /** Indica si un correo pertenece a una cuenta. */
+  const accountExists = useCallback(async (email: string) => {
+    const e = email.trim().toLowerCase()
+    if (!e) return false
+    const { data, error } = await supabase.rpc('email_exists', { p_email: e })
+    if (error) {
+      console.warn('[supabase] email_exists', error.message)
+      return false
+    }
+    return Boolean(data)
+  }, [])
 
-  /** Indica si un correo pertenece a una cuenta (admin, dueño o recepcionista). */
-  const accountExists = useCallback(
-    (email: string) => {
+  /** Envía un código de 6 dígitos (OTP) al correo mediante Supabase Auth. */
+  const sendResetCode = useCallback(
+    async (email: string): Promise<string | null> => {
       const e = email.trim().toLowerCase()
-      if (e === ADMIN_LOGIN.email) return true
-      return root.gyms.some(
-        (g) =>
-          g.email.toLowerCase() === e ||
-          g.staff.some((s) => s.email.toLowerCase() === e),
-      )
+      if (!(await accountExists(e))) return 'No existe una cuenta con ese correo.'
+      const { error } = await supabase.auth.signInWithOtp({
+        email: e,
+        options: { shouldCreateUser: false },
+      })
+      return error ? error.message : null
     },
-    [root.gyms],
+    [accountExists],
   )
 
-  /** Cambia la contraseña de la cuenta asociada a un correo. */
+  /** Verifica el código y cambia la contraseña. */
   const resetPassword = useCallback(
-    (email: string, password: string): string | null => {
+    async (email: string, code: string, password: string): Promise<string | null> => {
       const e = email.trim().toLowerCase()
-      if (!e) return 'Escribe un correo válido.'
-      if (e === ADMIN_LOGIN.email) {
-        setRoot((r) => ({ ...r, adminPassword: password }))
-        return null
-      }
-      const exists = root.gyms.some(
-        (g) =>
-          g.email.toLowerCase() === e ||
-          g.staff.some((s) => s.email.toLowerCase() === e),
-      )
-      if (!exists) return 'No existe una cuenta con ese correo.'
-      setRoot((r) => ({
-        ...r,
-        gyms: r.gyms.map((g) => {
-          if (g.email.toLowerCase() === e) return { ...g, password }
-          if (g.staff.some((s) => s.email.toLowerCase() === e)) {
-            return {
-              ...g,
-              staff: g.staff.map((s) => (s.email.toLowerCase() === e ? { ...s, password } : s)),
-            }
-          }
-          return g
-        }),
-      }))
+      const { error: verifyError } = await supabase.auth.verifyOtp({
+        email: e,
+        token: code,
+        type: 'email',
+      })
+      if (verifyError) return 'El código es incorrecto o expiró.'
+      const { error } = await supabase.auth.updateUser({ password })
+      if (error) return error.message
+      await supabase.auth.signOut().catch(() => {})
+      setRoot(initialState())
       return null
     },
-    [root.gyms],
+    [],
   )
 
-  const makeGym = (
-    d: {
+  /** Registro público: el gimnasio crea su cuenta y entra con 30 días de prueba. */
+  const signup = useCallback(
+    async (d: {
       name: string
       city: string
       price: number
       email: string
       password: string
-      assisted?: boolean
-      setupFee?: number
-      monthly?: number
-    },
-    accentIdx: number,
-  ): GymData => ({
-    id: uid('g'),
-    purgeDays: 2,
-    name: d.name,
-    city: d.city,
-    price: d.price,
-    accent: ACCENTS[accentIdx % ACCENTS.length],
-    email: d.email,
-    password: d.password,
-    billing: {
-      assisted: d.assisted ?? false,
-      setupFee: d.setupFee ?? DEFAULT_SETUP,
-      setupPaid: false,
-      monthly: d.monthly ?? DEFAULT_MONTHLY,
-      trialEnds: Date.now() + TRIAL_DAYS * DAY,
-      paidUntil: 0,
-      suspended: false,
-      payments: [],
-    },
-    plans: DEFAULT_PLANS.map((p) => ({ ...p })),
-    clients: [],
-    entries: [],
-    closings: [],
-    openings: [],
-    staff: [],
-    cashMovements: [],
-  })
-
-  /** Registro público: el gimnasio crea su cuenta y entra con 30 días de prueba. */
-  const signup = useCallback(
-    (d: { name: string; city: string; price: number; email: string; password: string }): string | null => {
-      if (emailTaken(root.gyms, d.email)) {
-        return 'Ese correo ya está registrado.'
+    }): Promise<{ error?: string; notice?: string }> => {
+      if (!supabaseConfigured) {
+        return { error: 'Falta configurar Supabase. Añade las claves en .env y reinicia la app.' }
       }
-      const g = makeGym({ ...d, email: d.email.trim() }, root.gyms.length)
-      setRoot((r) => ({ gyms: [...r.gyms, g], session: { role: 'gym', gymId: g.id } }))
-      return null
+      const email = d.email.trim().toLowerCase()
+      const { data, error } = await supabase.auth.signUp({
+        email,
+        password: d.password,
+        options: {
+          data: {
+            gym_name: d.name.trim(),
+            gym_city: d.city.trim(),
+            gym_price: Math.round(d.price * 100) / 100,
+            gym_accent: ACCENTS[root.gyms.length % ACCENTS.length],
+            owner_name: d.name.trim(),
+          },
+        },
+      })
+      if (error) {
+        const msg = error.message.toLowerCase()
+        if (msg.includes('already registered') || msg.includes('already been registered')) {
+          return { error: 'Ese correo ya está registrado.' }
+        }
+        return { error: error.message }
+      }
+      if (data.session && data.user) {
+        const account = await fetchAccount(data.user.id)
+        if (!account.session) return { error: 'No se pudo crear el gimnasio.' }
+        setRoot({ gyms: account.gyms, session: account.session })
+        return {}
+      }
+      return {
+        notice: 'Te enviamos un correo para confirmar tu cuenta. Confírmalo y luego inicia sesión.',
+      }
     },
-    [root.gyms],
+    [root.gyms.length],
   )
 
   // ---------- Administrador ----------
   const adminCreateGym = useCallback(
-    (d: {
+    async (d: {
       name: string
       city: string
       price: number
@@ -757,65 +890,80 @@ export function useGym() {
       assisted: boolean
       setupFee: number
       monthly: number
-    }): string | null => {
-      if (emailTaken(root.gyms, d.email)) {
-        return 'Ese correo ya está registrado.'
-      }
-      const g = makeGym({ ...d, email: d.email.trim() }, root.gyms.length)
-      setRoot((r) => ({ ...r, gyms: [...r.gyms, g] }))
+    }): Promise<string | null> => {
+      if (root.session?.role !== 'admin') return 'Solo el administrador puede crear gimnasios.'
+      const { error } = await invokeEdgeFunction('admin-create-gym', d)
+      if (error) return error
+      await refresh()
       return null
+    },
+    [root.session, refresh],
+  )
+
+  const registerPayment = useCallback(
+    (gymId: string, concept: Payment['concept']) => {
+      const gym = root.gyms.find((g) => g.id === gymId)
+      if (!gym) return
+      const b = gym.billing
+      const now = Date.now()
+      const amount = concept === 'Instalación asistida' ? b.setupFee : b.monthly
+      const payment: Payment = { id: uid('p'), ts: now, amount, concept }
+      const next: Billing = {
+        ...b,
+        payments: [payment, ...b.payments],
+        setupPaid: concept === 'Instalación asistida' ? true : b.setupPaid,
+        assisted: concept === 'Instalación asistida' ? true : b.assisted,
+        paidUntil: concept === 'Mensualidad' ? Math.max(b.paidUntil, now) + 30 * DAY : b.paidUntil,
+        suspended: concept === 'Mensualidad' ? false : b.suspended,
+      }
+      setRoot((r) => ({
+        ...r,
+        gyms: r.gyms.map((g) => (g.id === gymId ? { ...g, billing: next } : g)),
+      }))
+      void saveBilling(gymId, next)
+      void savePayment(gymId, payment)
     },
     [root.gyms],
   )
 
-  const registerPayment = useCallback((gymId: string, concept: Payment['concept']) => {
-    setRoot((r) => ({
-      ...r,
-      gyms: r.gyms.map((g) => {
-        if (g.id !== gymId) return g
-        const b = g.billing
-        const now = Date.now()
-        const amount = concept === 'Instalación asistida' ? b.setupFee : b.monthly
-        const payment: Payment = { id: uid('p'), ts: now, amount, concept }
-        return {
-          ...g,
-          billing: {
-            ...b,
-            payments: [payment, ...b.payments],
-            setupPaid: concept === 'Instalación asistida' ? true : b.setupPaid,
-            assisted: concept === 'Instalación asistida' ? true : b.assisted,
-            paidUntil: concept === 'Mensualidad' ? Math.max(b.paidUntil, now) + 30 * DAY : b.paidUntil,
-            suspended: concept === 'Mensualidad' ? false : b.suspended,
-          },
-        }
-      }),
-    }))
-  }, [])
+  const setAssisted = useCallback(
+    (gymId: string, assisted: boolean) => {
+      const gym = root.gyms.find((g) => g.id === gymId)
+      if (!gym) return
+      const next: Billing = { ...gym.billing, assisted }
+      setRoot((r) => ({
+        ...r,
+        gyms: r.gyms.map((g) => (g.id === gymId ? { ...g, billing: next } : g)),
+      }))
+      void saveBilling(gymId, next)
+    },
+    [root.gyms],
+  )
 
-  const setAssisted = useCallback((gymId: string, assisted: boolean) => {
-    setRoot((r) => ({
-      ...r,
-      gyms: r.gyms.map((g) => (g.id === gymId ? { ...g, billing: { ...g.billing, assisted } } : g)),
-    }))
-  }, [])
-
-  const toggleSuspend = useCallback((gymId: string) => {
-    setRoot((r) => ({
-      ...r,
-      gyms: r.gyms.map((g) =>
-        g.id === gymId ? { ...g, billing: { ...g.billing, suspended: !g.billing.suspended } } : g,
-      ),
-    }))
-  }, [])
+  const toggleSuspend = useCallback(
+    (gymId: string) => {
+      const gym = root.gyms.find((g) => g.id === gymId)
+      if (!gym) return
+      const next: Billing = { ...gym.billing, suspended: !gym.billing.suspended }
+      setRoot((r) => ({
+        ...r,
+        gyms: r.gyms.map((g) => (g.id === gymId ? { ...g, billing: next } : g)),
+      }))
+      void saveBilling(gymId, next)
+    },
+    [root.gyms],
+  )
 
   /** Elimina la cuenta y todos los datos del gimnasio con sesión de dueño. */
-  const deleteAccount = useCallback(() => {
-    setRoot((r) => {
-      if (r.session?.role !== 'gym') return r
-      const id = r.session.gymId
-      return { gyms: r.gyms.filter((g) => g.id !== id), session: null }
-    })
-  }, [])
+  const deleteAccount = useCallback(async (): Promise<string | null> => {
+    if (root.session?.role !== 'gym') return 'Solo el dueño puede eliminar la cuenta.'
+    const gymId = root.session.gymId
+    const { error } = await invokeEdgeFunction('delete-account', { gym_id: gymId })
+    if (error) return error
+    await supabase.auth.signOut().catch(() => {})
+    setRoot(initialState())
+    return null
+  }, [root.session])
 
   return {
     ...active,
@@ -839,7 +987,9 @@ export function useGym() {
     removeCashMovement,
     login,
     logout,
+    verifyPassword,
     accountExists,
+    sendResetCode,
     resetPassword,
     signup,
     adminCreateGym,
