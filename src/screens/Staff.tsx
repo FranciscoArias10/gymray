@@ -18,15 +18,19 @@ export function StaffSheet({
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [err, setErr] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
 
   const valid =
     name.trim().length >= 2 &&
     /^\S+@\S+\.\S+$/.test(email.trim()) &&
-    password.length >= 4
+    password.length >= 6
 
-  const submit = () => {
+  const submit = async () => {
+    if (saving) return
     setErr(null)
-    const error = gym.addStaff({ name, email, password })
+    setSaving(true)
+    const error = await gym.addStaff({ name, email, password })
+    setSaving(false)
     if (error) {
       setErr(error)
       return
@@ -61,7 +65,7 @@ export function StaffSheet({
           <Label>Contraseña</Label>
           <StyledInput
             autoCapitalize="none"
-            placeholder="Mínimo 4 caracteres"
+            placeholder="Mínimo 6 caracteres"
             value={password}
             onChangeText={setPassword}
             onSubmitEditing={() => {
@@ -86,12 +90,12 @@ export function StaffSheet({
       )}
 
       <PrimaryButton
-        disabled={!valid}
+        disabled={!valid || saving}
         style={{ marginTop: 20 }}
         icon={<UserPlusIcon size={20} color={colors.ink} />}
         onPress={submit}
       >
-        Crear recepcionista
+        {saving ? 'Creando…' : 'Crear recepcionista'}
       </PrimaryButton>
     </Sheet>
   )
