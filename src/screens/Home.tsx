@@ -472,13 +472,20 @@ function DeleteCashMoveSheet({
 }) {
   const [pwd, setPwd] = useState('')
   const [err, setErr] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
   const isWithdrawal = move.kind === 'withdrawal'
 
-  const confirm = () => {
+  const confirm = async () => {
+    if (saving) return
     setErr(null)
-    if (isWithdrawal && pwd !== gym.password) {
-      setErr('Contraseña incorrecta.')
-      return
+    if (isWithdrawal) {
+      setSaving(true)
+      const ok = await gym.verifyPassword(pwd)
+      setSaving(false)
+      if (!ok) {
+        setErr('Contraseña incorrecta.')
+        return
+      }
     }
     gym.removeCashMovement(move.id)
     onDone(
@@ -526,13 +533,13 @@ function DeleteCashMoveSheet({
       )}
 
       <PrimaryButton
-        disabled={isWithdrawal && pwd.length === 0}
+        disabled={saving || (isWithdrawal && pwd.length === 0)}
         bgColor={colors.ember}
         style={{ marginTop: 20 }}
         icon={<TrashIcon size={18} color={colors.ink} />}
         onPress={confirm}
       >
-        Confirmar eliminación
+        {saving ? 'Verificando…' : 'Confirmar eliminación'}
       </PrimaryButton>
 
       <Pressable onPress={onClose} style={styles.deleteCancelBtn}>
