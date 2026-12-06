@@ -1,0 +1,14 @@
+project_id = "csnaqmdrlkjhhgenkcht"
+
+[functions.create-staff]
+verify_jwt = false
+
+[functions.delete-staff]
+verify_jwt = false
+
+[functions.admin-create-gym]
+verify_jwt = false
+
+[functions.delete-account]
+verify_jwt = false
+
