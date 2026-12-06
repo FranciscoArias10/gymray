@@ -353,7 +353,18 @@ export default function Account({
 
 function DeleteSheet({ gym, onClose }: { gym: Gym; onClose: () => void }) {
   const [txt, setTxt] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
   const ok = txt.trim().toLowerCase() === gym.name.trim().toLowerCase()
+
+  const run = async () => {
+    if (saving || !ok) return
+    setErr(null)
+    setSaving(true)
+    const error = await gym.deleteAccount()
+    setSaving(false)
+    if (error) setErr(error)
+  }
 
   return (
     <Sheet title="Eliminar cuenta" onClose={onClose}>
@@ -370,14 +381,20 @@ function DeleteSheet({ gym, onClose }: { gym: Gym; onClose: () => void }) {
         <StyledInput value={txt} onChangeText={setTxt} />
       </View>
 
+      {err && (
+        <View style={styles.errBox}>
+          <Text style={styles.errText}>{err}</Text>
+        </View>
+      )}
+
       <PrimaryButton
-        disabled={!ok}
+        disabled={!ok || saving}
         bgColor={colors.ember}
         style={{ marginTop: 20 }}
         icon={<TrashIcon size={20} color={colors.ink} />}
-        onPress={gym.deleteAccount}
+        onPress={run}
       >
-        Eliminar definitivamente
+        {saving ? 'Eliminando…' : 'Eliminar definitivamente'}
       </PrimaryButton>
 
       <Pressable onPress={onClose} style={styles.cancelBtn}>
@@ -781,6 +798,18 @@ const styles = StyleSheet.create({
     fontFamily: fonts.sansRegular,
     fontSize: 14,
     color: colors.fog,
+  },
+  errBox: {
+    marginTop: 14,
+    borderRadius: 16,
+    backgroundColor: alpha(colors.ember, 0.12),
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  errText: {
+    fontFamily: fonts.sansRegular,
+    fontSize: 14,
+    color: colors.ember,
   },
 })
 
