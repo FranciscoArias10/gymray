@@ -1,14 +1,10 @@
 import { useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
-import { emailConfigured, sendResetCode } from '../emailjs'
 import { AlertIcon, CheckIcon } from '../icons'
 import type { Gym } from '../store'
 import { alpha, colors, fonts, useAccent } from '../theme'
 import { Label, PrimaryButton, Sheet, StyledInput } from '../ui'
 
-const CODE_TTL = 10 * 60 * 1000
-
-const newCode = () => String(Math.floor(100000 + Math.random() * 900000))
 const onlyDigits = (v: string) => v.replace(/\D/g, '').slice(0, 6)
 
 export default function PasswordRecovery({
@@ -24,9 +20,6 @@ export default function PasswordRecovery({
   const [step, setStep] = useState<'email' | 'code'>('email')
   const [email, setEmail] = useState('')
   const [sentEmail, setSentEmail] = useState('')
-  const [sentCode, setSentCode] = useState('')
-  const [expiresAt, setExpiresAt] = useState(0)
-  const [devMode, setDevMode] = useState(false)
   const [code, setCode] = useState('')
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
@@ -40,54 +33,35 @@ export default function PasswordRecovery({
       setErr('Escribe un correo válido.')
       return
     }
-    if (!gym.accountExists(e)) {
-      setErr('No existe una cuenta con ese correo.')
+    setSending(true)
+    const error = await gym.sendResetCode(e)
+    setSending(false)
+    if (error) {
+      setErr(error)
       return
     }
-    const generated = newCode()
-    setSending(true)
-    if (!emailConfigured() && __DEV__) {
-      setDevMode(true)
-    } else {
-      const error = await sendResetCode(e, generated)
-      if (error) {
-        setSending(false)
-        setErr(error)
-        return
-      }
-      setDevMode(false)
-    }
-    setSending(false)
     setSentEmail(e)
-    setSentCode(generated)
-    setExpiresAt(Date.now() + CODE_TTL)
     setCode('')
     setStep('code')
   }
 
-  const reset = () => {
+  const reset = async () => {
     setErr(null)
-    if (!sentCode) {
-      setErr('Solicita un código nuevo.')
+    if (code.length !== 6) {
+      setErr('Escribe el código de 6 dígitos.')
       return
     }
-    if (Date.now() > expiresAt) {
-      setErr('El código expiró. Solicita uno nuevo.')
-      return
-    }
-    if (code !== sentCode) {
-      setErr('El código es incorrecto.')
-      return
-    }
-    if (password.length < 4) {
-      setErr('La contraseña debe tener al menos 4 caracteres.')
+    if (password.length < 6) {
+      setErr('La contraseña debe tener al menos 6 caracteres.')
       return
     }
     if (password !== confirm) {
       setErr('Las contraseñas no coinciden.')
       return
     }
-    const error = gym.resetPassword(sentEmail, password)
+    setSending(true)
+    const error = await gym.resetPassword(sentEmail, code, password)
+    setSending(false)
     if (error) {
       setErr(error)
       return
@@ -148,13 +122,6 @@ export default function PasswordRecovery({
             </Text>
           </View>
 
-          {devMode && (
-            <View style={[styles.devBox, { borderColor: alpha(accent, 0.5) }]}>
-              <Text style={[styles.devTitle, { color: accent }]}>Modo prueba (EmailJS sin configurar)</Text>
-              <Text style={styles.devCode}>{sentCode}</Text>
-            </View>
-          )}
-
           <View style={styles.fieldWrap}>
             <Label>Código de 6 dígitos</Label>
             <StyledInput
@@ -178,7 +145,7 @@ export default function PasswordRecovery({
             <StyledInput
               secureTextEntry
               autoCapitalize="none"
-              placeholder="Mínimo 4 caracteres"
+              placeholder="Mínimo 6 caracteres"
               value={password}
               onChangeText={(v) => {
                 setPassword(v)
@@ -215,7 +182,7 @@ export default function PasswordRecovery({
             icon={<CheckIcon size={20} color={colors.ink} />}
             onPress={reset}
           >
-            Restablecer contraseña
+            {sending ? 'Guardando…' : 'Restablecer contraseña'}
           </PrimaryButton>
 
           <View style={styles.footerRow}>
@@ -263,27 +230,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.displayBold,
     fontSize: 30,
     letterSpacing: 8,
-  },
-  devBox: {
-    marginTop: 14,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-  },
-  devTitle: {
-    fontFamily: fonts.sansBold,
-    fontSize: 12,
-    letterSpacing: 0.4,
-    textTransform: 'uppercase',
-  },
-  devCode: {
-    marginTop: 4,
-    fontFamily: fonts.displayBold,
-    fontSize: 30,
-    letterSpacing: 6,
-    color: colors.bone,
   },
   errBox: {
     marginTop: 14,
