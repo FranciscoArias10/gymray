@@ -76,18 +76,19 @@ function NewGymSheet({
     name: '',
     city: '',
     email: '',
-    password: '1234',
+    password: '123456',
     price: '2.50',
     setup: String(DEFAULT_SETUP),
     monthly: String(DEFAULT_MONTHLY),
   })
   const [assisted, setAssisted] = useState(true)
   const [err, setErr] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
   const n = (v: string) => parseFloat(v.replace(',', '.'))
   const valid =
     f.name.trim().length > 1 &&
     /^\S+@\S+\.\S+$/.test(f.email.trim()) &&
-    f.password.length >= 4 &&
+    f.password.length >= 6 &&
     n(f.price) > 0 &&
     (!assisted || n(f.setup) > 0) &&
     n(f.monthly) >= 0
@@ -131,6 +132,7 @@ function NewGymSheet({
           <Label>Contraseña inicial</Label>
           <StyledInput
             autoCapitalize="none"
+            placeholder="Mínimo 6 caracteres"
             value={f.password}
             onChangeText={(password) => setF({ ...f, password })}
           />
@@ -197,10 +199,13 @@ function NewGymSheet({
       </Text>
 
       <PrimaryButton
-        disabled={!valid}
+        disabled={!valid || saving}
         style={{ marginTop: 16 }}
-        onPress={() => {
-          const e = gym.adminCreateGym({
+        onPress={async () => {
+          if (saving) return
+          setErr(null)
+          setSaving(true)
+          const e = await gym.adminCreateGym({
             name: f.name.trim(),
             city: f.city.trim(),
             email: f.email.trim(),
@@ -210,11 +215,12 @@ function NewGymSheet({
             setupFee: assisted ? n(f.setup) : DEFAULT_SETUP,
             monthly: n(f.monthly),
           })
+          setSaving(false)
           if (e) setErr(e)
           else onDone(`${f.name.trim()} agregado`)
         }}
       >
-        Crear cuenta
+        {saving ? 'Creando…' : 'Crear cuenta'}
       </PrimaryButton>
     </Sheet>
   )
