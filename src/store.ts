@@ -335,6 +335,54 @@ function initialState(): Root {
   return { gyms: [], session: null }
 }
 
+function translateAuthError(raw: string): string {
+  const msg = raw.trim()
+  const low = msg.toLowerCase()
+  if (low.includes('different from the old password') || low.includes('same_password')) {
+    return 'La nueva contraseña debe ser diferente a la anterior.'
+  }
+  if (low.includes('password should be at least') || low.includes('weak_password')) {
+    return 'La contraseña debe tener al menos 6 caracteres.'
+  }
+  if (low.includes('invalid login') || low.includes('invalid_credentials')) {
+    return 'Correo o contraseña incorrectos.'
+  }
+  if (low.includes('email not confirmed')) {
+    return 'Debes confirmar tu correo antes de entrar.'
+  }
+  if (
+    low.includes('already registered') ||
+    low.includes('already been registered') ||
+    low.includes('user already exists') ||
+    low.includes('email address has already been registered')
+  ) {
+    return 'Ese correo ya está registrado.'
+  }
+  if (
+    low.includes('rate limit') ||
+    low.includes('security purposes') ||
+    low.includes('too many requests')
+  ) {
+    return 'Por seguridad debes esperar unos segundos antes de volver a intentarlo.'
+  }
+  if (low.includes('expired') || (low.includes('token') && low.includes('invalid'))) {
+    return 'El código es incorrecto o expiró.'
+  }
+  if (low.includes('unable to validate email') || low.includes('invalid email')) {
+    return 'Escribe un correo electrónico válido.'
+  }
+  if (low.includes('user not found')) {
+    return 'No existe una cuenta con ese correo.'
+  }
+  if (low.includes('not authorized') || low.includes('smtp')) {
+    return 'Falta activar el servidor SMTP en Supabase (Authentication → Emails → SMTP Settings).'
+  }
+  if (low.includes('network request failed') || low.includes('failed to fetch')) {
+    return 'Sin conexión a internet. Revisa tu red e inténtalo de nuevo.'
+  }
+  return msg
+}
+
 const EMPTY_GYM: GymData = {
   id: 'empty',
   purgeDays: 2,
@@ -681,7 +729,7 @@ export function useGym() {
         email,
         password: d.password,
       })
-      if (error) return error
+      if (error) return translateAuthError(error)
       const member: StaffMember = {
         id: memberId,
         name,
@@ -756,12 +804,7 @@ export function useGym() {
     }
     const e = email.trim().toLowerCase()
     const { data, error } = await supabase.auth.signInWithPassword({ email: e, password })
-    if (error) {
-      const msg = error.message.toLowerCase()
-      if (msg.includes('invalid login')) return 'Correo o contraseña incorrectos.'
-      if (msg.includes('email not confirmed')) return 'Debes confirmar tu correo antes de entrar.'
-      return error.message
-    }
+    if (error) return translateAuthError(error.message)
     if (!data.user) return 'No se pudo iniciar sesión.'
     const account = await fetchAccount(data.user.id)
     if (!account.session) {
@@ -800,37 +843,61 @@ export function useGym() {
     return Boolean(data)
   }, [])
 
-  /** Envía un código de 6 dígitos (OTP) al correo mediante Supabase Auth. */
+  /** Envía un código OTP de 6 dígitos al correo mediante Supabase Auth. */
   const sendResetCode = useCallback(
     async (email: string): Promise<string | null> => {
       const e = email.trim().toLowerCase()
       if (!(await accountExists(e))) return 'No existe una cuenta con ese correo.'
-      const { error } = await supabase.auth.signInWithOtp({
-        email: e,
-        options: { shouldCreateUser: false },
-      })
-      return error ? error.message : null
+      if (!root.session) await supabase.auth.signOut().catch(() => {})
+      const { error } = await supabase.auth.resetPasswordForEmail(e)
+      return error ? translateAuthError(error.message) : null
     },
-    [accountExists],
+    [accountExists, root.session],
   )
 
-  /** Verifica el código y cambia la contraseña. */
+  /** Limpia cualquier sesión temporal de recuperación si el usuario cierra el modal sin guardar. */
+  const cancelRecovery = useCallback(async () => {
+    if (!root.session) {
+      await supabase.auth.signOut().catch(() => {})
+    }
+  }, [root.session])
+
+  /** Verifica el código OTP de 6 dígitos en Supabase Auth y actualiza la contraseña. */
   const resetPassword = useCallback(
     async (email: string, code: string, password: string): Promise<string | null> => {
       const e = email.trim().toLowerCase()
-      const { error: verifyError } = await supabase.auth.verifyOtp({
-        email: e,
-        token: code,
-        type: 'email',
-      })
-      if (verifyError) return 'El código es incorrecto o expiró.'
+      const cleanCode = code.trim()
+      const { data: sessionData } = await supabase.auth.getSession()
+      const alreadyVerifiedForEmail =
+        !root.session && sessionData.session?.user?.email?.toLowerCase() === e
+
+      if (!alreadyVerifiedForEmail) {
+        let verifyError = (
+          await supabase.auth.verifyOtp({
+            email: e,
+            token: cleanCode,
+            type: 'recovery',
+          })
+        ).error
+        if (verifyError) {
+          verifyError = (
+            await supabase.auth.verifyOtp({
+              email: e,
+              token: cleanCode,
+              type: 'email',
+            })
+          ).error
+        }
+        if (verifyError) return 'El código es incorrecto o expiró.'
+      }
+
       const { error } = await supabase.auth.updateUser({ password })
-      if (error) return error.message
+      if (error) return translateAuthError(error.message)
       await supabase.auth.signOut().catch(() => {})
       setRoot(initialState())
       return null
     },
-    [],
+    [root.session],
   )
 
   /** Registro público: el gimnasio crea su cuenta y entra con 30 días de prueba. */
@@ -860,11 +927,7 @@ export function useGym() {
         },
       })
       if (error) {
-        const msg = error.message.toLowerCase()
-        if (msg.includes('already registered') || msg.includes('already been registered')) {
-          return { error: 'Ese correo ya está registrado.' }
-        }
-        return { error: error.message }
+        return { error: translateAuthError(error.message) }
       }
       if (data.session && data.user) {
         const account = await fetchAccount(data.user.id)
@@ -893,7 +956,7 @@ export function useGym() {
     }): Promise<string | null> => {
       if (root.session?.role !== 'admin') return 'Solo el administrador puede crear gimnasios.'
       const { error } = await invokeEdgeFunction('admin-create-gym', d)
-      if (error) return error
+      if (error) return translateAuthError(error)
       await refresh()
       return null
     },
@@ -990,6 +1053,7 @@ export function useGym() {
     verifyPassword,
     accountExists,
     sendResetCode,
+    cancelRecovery,
     resetPassword,
     signup,
     adminCreateGym,
