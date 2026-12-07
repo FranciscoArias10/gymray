@@ -1,18 +1,21 @@
 import { LinearGradient } from 'expo-linear-gradient'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react'
 import {
   AccessibilityInfo,
   Animated,
   Easing,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
   type ViewStyle,
 } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { GymRayLogo } from '../icons'
 import { type Gym } from '../store'
 import { alpha, colors, fonts, useAccent, useIsDesktop } from '../theme'
@@ -26,6 +29,7 @@ const BG_H = 848
 export default function Login({ gym }: { gym: Gym }) {
   const accent = useAccent()
   const isDesktop = useIsDesktop()
+  const insets = useSafeAreaInsets()
   const [mode, setMode] = useState<'login' | 'signup'>('login')
   const [f, setF] = useState({ name: '', city: '', price: '', email: '', password: '' })
   const [err, setErr] = useState<string | null>(null)
@@ -33,8 +37,85 @@ export default function Login({ gym }: { gym: Gym }) {
   const [busy, setBusy] = useState(false)
   const [recovery, setRecovery] = useState(false)
   const [bgSize, setBgSize] = useState({ w: 0, h: 0 })
+  const [kbExtraPad, setKbExtraPad] = useState(0)
   const kbAnim = useRef(new Animated.Value(0)).current
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null)
+  const scrollViewportHRef = useRef(0)
+  const formYRef = useRef(0)
+  const formHRef = useRef(0)
+  const focusedRef = useRef(false)
+  const activeExtraYRef = useRef(0)
+  const emailRef = useRef<ComponentRef<typeof TextInput>>(null)
+  const passwordRef = useRef<ComponentRef<typeof TextInput>>(null)
+  const cityRef = useRef<ComponentRef<typeof TextInput>>(null)
+  const priceRef = useRef<ComponentRef<typeof TextInput>>(null)
   const price = parseFloat(f.price.replace(',', '.'))
+
+  const scrollFormIntoView = useCallback(
+    (extraY = 0) => {
+      if (isDesktop) return
+      const vh = scrollViewportHRef.current
+      const fy = formYRef.current
+      const fh = formHRef.current
+      const topSafeMargin = 48
+      if (vh > 0 && fh > 0) {
+        // Desplaza solo lo necesario para que el botón ENTRAR quede justo encima del teclado,
+        // respetando siempre un margen superior amplio para no pegar las pestañas a la barra de estado.
+        const neededY = fy + fh + 24 - vh + extraY
+        const maxTopY = Math.max(fy - topSafeMargin + extraY, 0)
+        const targetY = Math.max(0, Math.min(neededY, maxTopY))
+        scrollRef.current?.scrollTo({ y: targetY, animated: true })
+      } else {
+        scrollRef.current?.scrollTo({ y: Math.max(fy - topSafeMargin, 0), animated: true })
+      }
+    },
+    [isDesktop],
+  )
+
+  useEffect(() => {
+    if (isDesktop) return
+
+    if (Platform.OS === 'web' && typeof window !== 'undefined' && window.visualViewport) {
+      const vv = window.visualViewport
+      const onViewportResize = () => {
+        const diff = Math.max(0, window.innerHeight - vv.height)
+        scrollViewportHRef.current = vv.height
+        setKbExtraPad(diff > 90 ? diff + 20 : 0)
+        if (diff > 90 && focusedRef.current) {
+          setTimeout(() => scrollFormIntoView(activeExtraYRef.current), 60)
+        }
+      }
+      vv.addEventListener('resize', onViewportResize)
+      return () => vv.removeEventListener('resize', onViewportResize)
+    }
+
+    const showSub = Keyboard.addListener('keyboardDidShow', () => {
+      setKbExtraPad(20)
+      if (focusedRef.current) {
+        setTimeout(() => scrollFormIntoView(activeExtraYRef.current), 60)
+      }
+    })
+    const hideSub = Keyboard.addListener('keyboardDidHide', () => {
+      setKbExtraPad(0)
+      scrollRef.current?.scrollTo({ y: 0, animated: true })
+    })
+    return () => {
+      showSub.remove()
+      hideSub.remove()
+    }
+  }, [isDesktop, scrollFormIntoView])
+
+  const handleFieldFocus = (extraY = 0) => {
+    focusedRef.current = true
+    activeExtraYRef.current = extraY
+    setTimeout(() => scrollFormIntoView(extraY), 90)
+    setTimeout(() => scrollFormIntoView(extraY), 260)
+  }
+
+  const handleFieldBlur = () => {
+    focusedRef.current = false
+    activeExtraYRef.current = 0
+  }
 
   useEffect(() => {
     let active = true
@@ -165,15 +246,25 @@ export default function Login({ gym }: { gym: Gym }) {
       </View>
 
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'web' ? undefined : 'padding'}
+        keyboardVerticalOffset={Platform.OS === 'android' ? 12 : 0}
         style={styles.flex1}
       >
         <ScrollView
+          ref={scrollRef}
+          onLayout={(e) => {
+            scrollViewportHRef.current = e.nativeEvent.layout.height
+          }}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={[
             styles.root,
-            isDesktop ? styles.rootDesktop : styles.rootMobile,
+            isDesktop
+              ? styles.rootDesktop
+              : [
+                  styles.rootMobile,
+                  { paddingBottom: Math.max(insets.bottom + 24, 32) + kbExtraPad },
+                ],
           ]}
         >
           <View style={isDesktop ? styles.leftColDesktop : styles.heroMobile}>
@@ -199,6 +290,10 @@ export default function Login({ gym }: { gym: Gym }) {
           </View>
 
           <View
+            onLayout={(e) => {
+              formYRef.current = e.nativeEvent.layout.y
+              formHRef.current = e.nativeEvent.layout.height
+            }}
             style={[
               isDesktop ? styles.rightColDesktop : styles.formMobile,
               isDesktop && Platform.OS === 'web'
@@ -236,21 +331,38 @@ export default function Login({ gym }: { gym: Gym }) {
                   <>
                     <StyledInput
                       placeholder="Nombre del gimnasio"
+                      returnKeyType="next"
+                      blurOnSubmit={false}
                       value={f.name}
+                      onFocus={() => handleFieldFocus(0)}
+                      onBlur={handleFieldBlur}
+                      onSubmitEditing={() => cityRef.current?.focus()}
                       onChangeText={(name) => setF({ ...f, name })}
                     />
                     <View style={styles.twoCol}>
                       <StyledInput
+                        inputRef={cityRef}
                         containerStyle={styles.flex1}
                         placeholder="Ciudad"
+                        returnKeyType="next"
+                        blurOnSubmit={false}
                         value={f.city}
+                        onFocus={() => handleFieldFocus(0)}
+                        onBlur={handleFieldBlur}
+                        onSubmitEditing={() => priceRef.current?.focus()}
                         onChangeText={(city) => setF({ ...f, city })}
                       />
                       <StyledInput
+                        inputRef={priceRef}
                         containerStyle={styles.flex1}
                         keyboardType="decimal-pad"
                         placeholder="Entrada $"
+                        returnKeyType="next"
+                        blurOnSubmit={false}
                         value={f.price}
+                        onFocus={() => handleFieldFocus(0)}
+                        onBlur={handleFieldBlur}
+                        onSubmitEditing={() => emailRef.current?.focus()}
                         onChangeText={(nextPrice) => setF({ ...f, price: nextPrice })}
                       />
                     </View>
@@ -258,20 +370,32 @@ export default function Login({ gym }: { gym: Gym }) {
                 )}
 
                 <StyledInput
+                  inputRef={emailRef}
                   keyboardType="email-address"
                   autoCapitalize="none"
                   autoCorrect={false}
+                  autoComplete="email"
+                  returnKeyType="next"
+                  blurOnSubmit={false}
                   placeholder="Correo"
                   value={f.email}
+                  onFocus={() => handleFieldFocus(0)}
+                  onBlur={handleFieldBlur}
+                  onSubmitEditing={() => passwordRef.current?.focus()}
                   onChangeText={(email) => setF({ ...f, email })}
                 />
                 <StyledInput
+                  inputRef={passwordRef}
                   secureTextEntry
                   autoCapitalize="none"
+                  autoComplete="password"
+                  returnKeyType="done"
                   placeholder="Contraseña"
                   value={f.password}
-                  onChangeText={(password) => setF({ ...f, password })}
+                  onFocus={() => handleFieldFocus(mode === 'signup' ? 28 : 0)}
+                  onBlur={handleFieldBlur}
                   onSubmitEditing={submit}
+                  onChangeText={(password) => setF({ ...f, password })}
                 />
 
                 {mode === 'login' && (
