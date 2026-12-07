@@ -7,15 +7,20 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
     "backgroundColor": "#0d0e0b",
-    "splash": {
-      "image": "./assets/splash-icon.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#0d0e0b"
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/d9a8a276-be7e-4749-9eb8-f761e1d425b9",
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 3000
     },
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.gymray.app"
     },
     "android": {
+      "package": "com.gymray.app",
       "backgroundColor": "#0d0e0b",
       "adaptiveIcon": {
         "backgroundColor": "#0d0e0b",
@@ -30,7 +35,21 @@
     "plugins": [
       "expo-font",
       "expo-status-bar",
-      "expo-sqlite"
-    ]
+      "expo-sqlite",
+      "expo-image-picker",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#0d0e0b",
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 200
+        }
+      ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "d9a8a276-be7e-4749-9eb8-f761e1d425b9"
+      }
+    }
   }
 }
