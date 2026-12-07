@@ -69,8 +69,13 @@ export default function PasswordRecovery({
     onDone('Contraseña actualizada. Ya puedes iniciar sesión.')
   }
 
+  const handleClose = () => {
+    void gym.cancelRecovery()
+    onClose()
+  }
+
   return (
-    <Sheet title="Recuperar contraseña" onClose={onClose}>
+    <Sheet title="Recuperar contraseña" onClose={handleClose}>
       {step === 'email' ? (
         <>
           <View style={styles.introBox}>
@@ -193,6 +198,7 @@ export default function PasswordRecovery({
             </Pressable>
             <Pressable
               onPress={() => {
+                void gym.cancelRecovery()
                 setStep('email')
                 setErr(null)
               }}
