@@ -11,8 +11,9 @@ import {
 } from '@expo-google-fonts/barlow-condensed'
 import { useFonts } from 'expo-font'
 import { StatusBar } from 'expo-status-bar'
+import * as Updates from 'expo-updates'
 import { useEffect, useRef, useState } from 'react'
-import { Animated, Pressable, StyleSheet, Text, View } from 'react-native'
+import { Animated, AppState, Platform, Pressable, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context'
 import {
   ClockIcon,
@@ -232,6 +233,39 @@ function AppShell() {
     const t = setTimeout(() => setToast(null), 2600)
     return () => clearTimeout(t)
   }, [toast])
+
+  // Descarga y aplica actualizaciones OTA (EAS Update) automáticamente en el APK instalado.
+  useEffect(() => {
+    if (Platform.OS === 'web' || __DEV__ || !Updates.isEnabled) return
+    let checking = false
+    let lastCheck = 0
+
+    const syncUpdate = async () => {
+      const now = Date.now()
+      if (checking || now - lastCheck < 60_000) return
+      checking = true
+      lastCheck = now
+      try {
+        const res = await Updates.checkForUpdateAsync()
+        if (res.isAvailable) {
+          const fetched = await Updates.fetchUpdateAsync()
+          if (fetched.isNew) {
+            await Updates.reloadAsync()
+          }
+        }
+      } catch {
+        // Ignorado en Expo Go o sin red; la app sigue funcionando con la versión instalada.
+      } finally {
+        checking = false
+      }
+    }
+
+    void syncUpdate()
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void syncUpdate()
+    })
+    return () => sub.remove()
+  }, [])
 
   // Al cambiar de cuenta se vuelve a la pantalla inicial.
   const sessionKey = !gym.session
