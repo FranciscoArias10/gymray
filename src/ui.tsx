@@ -1,5 +1,5 @@
 import { LinearGradient } from 'expo-linear-gradient'
-import { useId, useState, type ReactNode } from 'react'
+import { useId, useState, type ComponentRef, type ReactNode, type Ref } from 'react'
 import {
   Image,
   KeyboardAvoidingView,
@@ -89,7 +89,7 @@ export function Sheet({
           style={styles.backdrop}
         />
         <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          behavior={Platform.OS === 'web' ? undefined : 'padding'}
           style={isDesktop ? styles.sheetKavDesktop : styles.sheetKavMobile}
         >
           <View
@@ -241,6 +241,7 @@ export function StyledInput({
   leftIcon,
   containerStyle,
   inputStyle,
+  inputRef,
   onFocus,
   onBlur,
   ...props
@@ -248,6 +249,7 @@ export function StyledInput({
   leftIcon?: ReactNode
   containerStyle?: StyleProp<ViewStyle>
   inputStyle?: StyleProp<TextStyle>
+  inputRef?: Ref<ComponentRef<typeof TextInput>>
 }) {
   const accent = useAccent()
   const [focused, setFocused] = useState(false)
@@ -262,6 +264,7 @@ export function StyledInput({
     >
       {leftIcon && <View style={styles.inputIconLeft}>{leftIcon}</View>}
       <TextInput
+        ref={inputRef}
         placeholderTextColor={colors.fog}
         selectionColor={accent}
         onFocus={(e) => {
