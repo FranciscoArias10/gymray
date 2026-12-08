@@ -34,8 +34,8 @@ export function BillingBanner({ gym }: { gym: Gym }) {
   let msg = ''
 
   if (b.state === 'trial') {
-    bg = b.days <= 7 ? alpha(colors.amber, 0.12) : alpha(accent, 0.1)
-    fg = b.days <= 7 ? colors.amber : accent
+    bg = b.days <= 2 ? alpha(colors.amber, 0.12) : alpha(accent, 0.1)
+    fg = b.days <= 2 ? colors.amber : accent
     msg = `Prueba gratis: te quedan ${d(b.days)}.`
   } else if (b.state === 'soon') {
     bg = alpha(colors.amber, 0.12)

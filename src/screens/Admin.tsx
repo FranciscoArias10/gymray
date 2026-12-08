@@ -196,7 +196,7 @@ function NewGymSheet({
       )}
 
       <Text style={styles.trialHint}>
-        Empieza con 30 días de prueba. Tú le entregas el correo y la contraseña.
+        Empieza con 7 días de prueba. Tú le entregas el correo y la contraseña.
       </Text>
 
       <PrimaryButton

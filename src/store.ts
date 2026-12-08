@@ -95,7 +95,7 @@ export type Session =
 
 export const DEFAULT_SETUP = 100
 export const DEFAULT_MONTHLY = 15
-export const TRIAL_DAYS = 30
+export const TRIAL_DAYS = 7
 
 export type GymData = {
   id: string
@@ -900,7 +900,7 @@ export function useGym() {
     [root.session],
   )
 
-  /** Registro público: el gimnasio crea su cuenta y entra con 30 días de prueba. */
+  /** Registro público: el gimnasio crea su cuenta y entra con 7 días de prueba. */
   const signup = useCallback(
     async (d: {
       name: string
@@ -976,7 +976,11 @@ export function useGym() {
         payments: [payment, ...b.payments],
         setupPaid: concept === 'Instalación asistida' ? true : b.setupPaid,
         assisted: concept === 'Instalación asistida' ? true : b.assisted,
-        paidUntil: concept === 'Mensualidad' ? Math.max(b.paidUntil, now) + 30 * DAY : b.paidUntil,
+        // Pagar durante la prueba no le quita los días de prueba que le quedan.
+        paidUntil:
+          concept === 'Mensualidad'
+            ? Math.max(b.paidUntil, b.trialEnds, now) + 30 * DAY
+            : b.paidUntil,
         suspended: concept === 'Mensualidad' ? false : b.suspended,
       }
       setRoot((r) => ({

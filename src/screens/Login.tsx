@@ -439,7 +439,7 @@ export default function Login({ gym }: { gym: Gym }) {
                       : 'Creando…'
                     : mode === 'login'
                       ? 'Entrar'
-                      : 'Empezar 30 días gratis'}
+                      : 'Empezar 7 días gratis'}
                 </PrimaryButton>
               </View>
             </View>

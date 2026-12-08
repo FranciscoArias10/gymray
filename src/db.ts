@@ -482,4 +482,4 @@ export async function purgeClients(gymId: string, clientIds: string[]) {
   warn('purgeClients.gym', stamped.error)
 }
 
-export const TRIAL_MS = 30 * DAY
+export const TRIAL_MS = 7 * DAY
