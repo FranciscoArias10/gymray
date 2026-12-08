@@ -14,6 +14,8 @@ import {
   dayKey,
   memberStatus,
   money,
+  paidMembershipEnd,
+  paidMembershipStart,
   planEnd,
   shortDate,
   timeOf,
@@ -96,6 +98,8 @@ export default function CheckIn({
   const [mode, setMode] = useState<'entry' | 'plan'>('entry')
   const [planId, setPlanId] = useState<string>((gym.plans[1] ?? gym.plans[0])?.id ?? '')
   const [alsoEnter, setAlsoEnter] = useState(true)
+  const [alreadyPaid, setAlreadyPaid] = useState(false)
+  const [daysAgo, setDaysAgo] = useState(1)
   const [form, setForm] = useState({ name: '', phone: '', cedula: '' })
   const [submitted, setSubmitted] = useState(false)
   const [touched, setTouched] = useState({ name: false, phone: false, cedula: false })
@@ -117,6 +121,11 @@ export default function CheckIn({
       (e) => e.clientId === c.id && e.kind !== 'sale' && dayKey(e.ts) === dayKey(Date.now()),
     )
     const plan = gym.plans.find((p) => p.id === planId) ?? gym.plans[0]
+    // Solo el dueño puede cargar membresías ya pagadas, y solo a quien no tiene una vigente.
+    const canLoadPaid = gym.isOwner && !isMember
+    const loadingPaid = canLoadPaid && alreadyPaid
+    const maxDaysAgo = plan ? Math.max(plan.days - 1, 0) : 0
+    const paidDaysAgo = Math.min(daysAgo, maxDaysAgo)
 
     return (
       <Sheet
@@ -317,17 +326,102 @@ export default function CheckIn({
               })}
             </View>
 
+            {canLoadPaid && (
+              <Pressable
+                onPress={() => setAlreadyPaid(!alreadyPaid)}
+                style={[styles.checkboxRow, { marginTop: 12 }]}
+              >
+                <View
+                  style={[
+                    styles.checkboxBox,
+                    alreadyPaid
+                      ? { borderColor: accent, backgroundColor: accent }
+                      : { borderColor: 'rgba(255,255,255,0.25)' },
+                  ]}
+                >
+                  {alreadyPaid && <CheckIcon size={14} color={colors.ink} strokeWidth={2.6} />}
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.checkboxLabel}>Ya la pagó antes (estaba en el cuaderno)</Text>
+                  <Text style={styles.checkboxHint}>No se cobra en la caja de hoy.</Text>
+                </View>
+              </Pressable>
+            )}
+
+            {loadingPaid && (
+              <View style={styles.paidBox}>
+                <Text style={styles.paidLabel}>¿Hace cuántos días la pagó?</Text>
+                <View style={styles.stepperRow}>
+                  <Pressable
+                    accessibilityLabel="Un día menos"
+                    disabled={paidDaysAgo <= 0}
+                    onPress={() => setDaysAgo(Math.max(paidDaysAgo - 1, 0))}
+                    style={[styles.stepperBtn, paidDaysAgo <= 0 && { opacity: 0.35 }]}
+                  >
+                    <Text style={styles.stepperBtnText}>−</Text>
+                  </Pressable>
+                  <View style={styles.stepperValue}>
+                    <Text style={[styles.stepperNum, { color: accent }]}>{paidDaysAgo}</Text>
+                    <Text style={styles.stepperUnit}>
+                      {paidDaysAgo === 0 ? 'hoy' : paidDaysAgo === 1 ? 'día' : 'días'}
+                    </Text>
+                  </View>
+                  <Pressable
+                    accessibilityLabel="Un día más"
+                    disabled={paidDaysAgo >= maxDaysAgo}
+                    onPress={() => setDaysAgo(Math.min(paidDaysAgo + 1, maxDaysAgo))}
+                    style={[styles.stepperBtn, paidDaysAgo >= maxDaysAgo && { opacity: 0.35 }]}
+                  >
+                    <Text style={styles.stepperBtnText}>+</Text>
+                  </Pressable>
+                </View>
+                <View style={styles.quickRow}>
+                  {[7, 15, 30, 60]
+                    .filter((n) => n <= maxDaysAgo)
+                    .map((n) => {
+                      const on = paidDaysAgo === n
+                      return (
+                        <Pressable
+                          key={n}
+                          onPress={() => setDaysAgo(n)}
+                          style={[
+                            styles.quickChip,
+                            on
+                              ? { borderColor: accent, backgroundColor: alpha(accent, 0.1) }
+                              : { borderColor: 'rgba(255,255,255,0.1)' },
+                          ]}
+                        >
+                          <Text style={[styles.quickChipText, { color: on ? accent : colors.fog }]}>
+                            {n} días
+                          </Text>
+                        </Pressable>
+                      )
+                    })}
+                </View>
+                <Text style={styles.paidStart}>
+                  Empezó el{' '}
+                  <Text style={styles.validUntilDate}>
+                    {shortDate(paidMembershipStart(paidDaysAgo))}
+                  </Text>
+                </Text>
+              </View>
+            )}
+
             <View style={styles.validUntilRow}>
               <CrownIcon size={16} color={accent} />
               <Text style={styles.validUntilText}>
                 {isMember ? 'Se suma al final de la actual. ' : ''}Vigente hasta{' '}
-                <Text style={styles.validUntilDate}>{shortDate(planEnd(c, plan))}</Text>
+                <Text style={styles.validUntilDate}>
+                  {shortDate(loadingPaid ? paidMembershipEnd(plan, paidDaysAgo) : planEnd(c, plan))}
+                </Text>
               </Text>
             </View>
 
-            <View style={{ marginTop: 16 }}>
-              <MethodPicker method={method} setMethod={setMethod} />
-            </View>
+            {!loadingPaid && (
+              <View style={{ marginTop: 16 }}>
+                <MethodPicker method={method} setMethod={setMethod} />
+              </View>
+            )}
 
             {!isMember && (
               <Pressable
@@ -352,6 +446,18 @@ export default function CheckIn({
               style={{ marginTop: 20 }}
               icon={<CrownIcon size={22} color={colors.ink} />}
               onPress={() => {
+                if (loadingPaid) {
+                  const { membership } = gym.registerPaidMembership(
+                    c,
+                    plan,
+                    paidDaysAgo,
+                    alsoEnter,
+                  )
+                  onDone(
+                    `Membresía ${plan.name.toLowerCase()} cargada · vence ${shortDate(membership.end)}`,
+                  )
+                  return
+                }
                 const { membership } = gym.sellMembership(
                   c,
                   plan,
@@ -363,7 +469,7 @@ export default function CheckIn({
                 )
               }}
             >
-              {`Cobrar ${money(plan.price)}`}
+              {loadingPaid ? 'Registrar sin cobrar' : `Cobrar ${money(plan.price)}`}
             </PrimaryButton>
           </>
         )}
@@ -795,6 +901,82 @@ const styles = StyleSheet.create({
     fontFamily: fonts.sansRegular,
     fontSize: 14,
     color: colors.bone,
+  },
+  checkboxHint: {
+    marginTop: 2,
+    fontFamily: fonts.sansRegular,
+    fontSize: 12,
+    color: colors.fog,
+  },
+  paidBox: {
+    marginTop: 12,
+    borderRadius: 16,
+    backgroundColor: colors.ink,
+    padding: 16,
+  },
+  paidLabel: {
+    fontFamily: fonts.sansBold,
+    fontSize: 12,
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+    color: colors.fog,
+  },
+  stepperRow: {
+    marginTop: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  stepperBtn: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.15)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepperBtnText: {
+    fontFamily: fonts.sansBold,
+    fontSize: 24,
+    color: colors.bone,
+  },
+  stepperValue: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  stepperNum: {
+    fontFamily: fonts.displayExtraBold,
+    fontSize: 44,
+    lineHeight: 46,
+  },
+  stepperUnit: {
+    fontFamily: fonts.sansMedium,
+    fontSize: 13,
+    color: colors.fog,
+  },
+  quickRow: {
+    marginTop: 12,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  quickChip: {
+    borderRadius: 999,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  quickChipText: {
+    fontFamily: fonts.sansSemiBold,
+    fontSize: 13,
+  },
+  paidStart: {
+    marginTop: 12,
+    fontFamily: fonts.sansRegular,
+    fontSize: 14,
+    color: colors.fog,
   },
   secondaryLinkBtn: {
     marginTop: 12,

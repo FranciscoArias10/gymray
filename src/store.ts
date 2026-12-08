@@ -206,6 +206,19 @@ export function planEnd(client: Client, plan: Plan, now = Date.now()) {
   return endOfDay(base + (plan.days - 1) * DAY)
 }
 
+/** Inicio (00:00) del día en que se pagó una membresía hace `daysAgo` días. */
+export function paidMembershipStart(daysAgo: number, now = Date.now()) {
+  const d = new Date(now)
+  d.setHours(0, 0, 0, 0)
+  d.setDate(d.getDate() - daysAgo)
+  return d.getTime()
+}
+
+/** Vencimiento de una membresía ya pagada que empezó hace `daysAgo` días. */
+export function paidMembershipEnd(plan: Plan, daysAgo: number, now = Date.now()) {
+  return endOfDay(paidMembershipStart(daysAgo, now) + (plan.days - 1) * DAY)
+}
+
 /**
  * Cuándo se borra un cliente de un solo día. Devuelve null si está protegido:
  * tiene o tuvo membresía, o volvió más de una vez (cliente frecuente).
@@ -658,6 +671,46 @@ export function useGym() {
     [upd, currentGymId],
   )
 
+  /**
+   * Carga una membresía que el cliente ya pagó antes de usar la app (por ejemplo, anotada en
+   * el cuaderno). Empieza hace `daysAgo` días y no genera venta: ese dinero no entra en la caja
+   * de hoy.
+   */
+  const registerPaidMembership = useCallback(
+    (client: Client, plan: Plan, daysAgo: number, alsoEnter: boolean) => {
+      const now = Date.now()
+      const membership: Membership = {
+        planId: plan.id,
+        planName: plan.name,
+        start: paidMembershipStart(daysAgo, now),
+        end: paidMembershipEnd(plan, daysAgo, now),
+      }
+      const visit: Entry | null =
+        alsoEnter && membership.end > now
+          ? {
+              id: uid('e'),
+              clientId: client.id,
+              name: client.name,
+              amount: 0,
+              method: 'efectivo',
+              kind: 'member',
+              ts: now,
+            }
+          : null
+      upd((g) => ({
+        ...g,
+        clients: g.clients.map((c) => (c.id === client.id ? { ...c, membership } : c)),
+        entries: visit ? [...g.entries, visit] : g.entries,
+      }))
+      if (currentGymId) {
+        void saveClient(currentGymId, { ...client, membership })
+        if (visit) void saveEntry(currentGymId, visit)
+      }
+      return { membership, plan }
+    },
+    [upd, currentGymId],
+  )
+
   const removeEntry = useCallback(
     (id: string) => {
       upd((g) => ({ ...g, entries: g.entries.filter((e) => e.id !== id) }))
@@ -1043,6 +1096,7 @@ export function useGym() {
     addClient,
     addEntry,
     sellMembership,
+    registerPaidMembership,
     removeEntry,
     closeDay,
     openDay,
