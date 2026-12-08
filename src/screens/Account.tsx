@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native'
+import { Text } from '../text'
 import {
   AlertIcon,
   CrownIcon,
@@ -127,7 +128,7 @@ export default function Account({
       ]}
     >
       <View style={!isDesktop && styles.sidePad}>
-        <Text style={styles.pageTitle}>Mi cuenta</Text>
+        <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} style={styles.pageTitle}>Mi cuenta</Text>
         <Text style={styles.pageEmail}>{gym.email}</Text>
       </View>
 

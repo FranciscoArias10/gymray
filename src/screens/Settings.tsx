@@ -7,11 +7,11 @@ import {
   Platform,
   Pressable,
   StyleSheet,
-  Text,
   TextInput,
   View,
   type GestureResponderEvent,
 } from 'react-native'
+import { INPUT_FONT_SCALE_CAP, Text } from '../text'
 import { CheckIcon, ImageIcon, PlusIcon, TrashIcon } from '../icons'
 import { ACCENTS, type Gym, type Plan } from '../store'
 import {
@@ -192,6 +192,7 @@ export function ColorPicker({
           <View style={[styles.hexSwatch, { backgroundColor: value }]} />
           <Text style={styles.hexLabel}>HEX</Text>
           <TextInput
+            maxFontSizeMultiplier={INPUT_FONT_SCALE_CAP}
             value={displayHex}
             onChangeText={(raw) => {
               const cleaned = raw.startsWith('#') ? raw : `#${raw}`
@@ -406,6 +407,7 @@ export function SettingsSheet({
           <View key={p.id} style={styles.planCard}>
             <View style={styles.planHeader}>
               <TextInput
+                maxFontSizeMultiplier={INPUT_FONT_SCALE_CAP}
                 value={p.name}
                 onChangeText={(name) => setPlan(i, { name })}
                 placeholder="Nombre"
@@ -428,6 +430,7 @@ export function SettingsSheet({
             <View style={styles.planMetaGrid}>
               <View style={styles.planMiniBox}>
                 <TextInput
+                  maxFontSizeMultiplier={INPUT_FONT_SCALE_CAP}
                   keyboardType="number-pad"
                   value={p.days}
                   onChangeText={(days) => setPlan(i, { days })}
@@ -440,6 +443,7 @@ export function SettingsSheet({
               <View style={styles.planMiniBox}>
                 <Text style={styles.planMiniUnit}>$</Text>
                 <TextInput
+                  maxFontSizeMultiplier={INPUT_FONT_SCALE_CAP}
                   keyboardType="decimal-pad"
                   value={p.price}
                   onChangeText={(price) => setPlan(i, { price })}

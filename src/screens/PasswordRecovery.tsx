@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { Pressable, StyleSheet, View } from 'react-native'
+import { Text } from '../text'
 import { AlertIcon, CheckIcon } from '../icons'
 import type { Gym } from '../store'
 import { alpha, colors, fonts, useAccent } from '../theme'

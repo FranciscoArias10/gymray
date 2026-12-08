@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { Pressable, StyleSheet, View } from 'react-native'
+import { Text } from '../text'
 import {
   AlertIcon,
   BankIcon,
@@ -241,7 +242,7 @@ export default function CheckIn({
 
                 <View style={styles.dayPriceWrap}>
                   <Text style={styles.dayPriceKicker}>Entrada del día</Text>
-                  <Text style={[styles.dayPriceBig, { color: accent }]}>{money(gym.price)}</Text>
+                  <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} style={[styles.dayPriceBig, { color: accent }]}>{money(gym.price)}</Text>
                 </View>
 
                 <MethodPicker method={method} setMethod={setMethod} />

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native'
+import { Text } from '../text'
 import { dayKey, longDate, money, weekdayShort, type Gym } from '../store'
 import { alpha, colors, fonts, useAccent, useIsDesktop } from '../theme'
 import { EntryRow, CashMoveRow } from '../ui'
@@ -55,13 +56,13 @@ export default function History({ gym }: { gym: Gym }) {
       showsVerticalScrollIndicator={false}
       contentContainerStyle={[styles.container, isDesktop && styles.containerDesktop]}
     >
-      <Text style={styles.title}>Historial</Text>
+      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} style={styles.title}>Historial</Text>
       <Text style={styles.subtitle}>Ingresos y asistencia de la semana</Text>
 
       <View style={[styles.grid, isDesktop && styles.gridDesktop]}>
         <View style={[styles.chartCard, isDesktop && styles.halfCol]}>
           <Text style={styles.chartKicker}>Últimos 7 días</Text>
-          <Text style={[styles.weekTotal, { color: accent }]}>{money(week)}</Text>
+          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} style={[styles.weekTotal, { color: accent }]}>{money(week)}</Text>
 
           <View style={styles.pillsRow}>
             <View style={styles.pillMuted}>

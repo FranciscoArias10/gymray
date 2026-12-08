@@ -10,11 +10,11 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   TextInput,
   View,
   type ViewStyle,
 } from 'react-native'
+import { Text } from '../text'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { GymRayLogo } from '../icons'
 import { type Gym } from '../store'
@@ -320,7 +320,14 @@ export default function Login({ gym }: { gym: Gym }) {
                       }}
                       style={[styles.tabBtn, active && styles.tabBtnActive]}
                     >
-                      <Text style={[styles.tabText, active && styles.tabTextActive]}>{label}</Text>
+                      <Text
+                        style={[styles.tabText, active && styles.tabTextActive]}
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.6}
+                      >
+                        {label}
+                      </Text>
                     </Pressable>
                   )
                 })}
@@ -582,7 +589,9 @@ const styles = StyleSheet.create({
     flex: 1,
     borderRadius: 12,
     paddingVertical: 10,
+    paddingHorizontal: 8,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   tabBtnActive: {
     backgroundColor: colors.bone,
@@ -590,6 +599,7 @@ const styles = StyleSheet.create({
   tabText: {
     fontFamily: fonts.sansBold,
     fontSize: 14,
+    textAlign: 'center',
     color: colors.fog,
   },
   tabTextActive: {

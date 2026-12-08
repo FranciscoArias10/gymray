@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native'
+import { Text } from '../text'
 import { PlusIcon, SearchIcon } from '../icons'
 import { memberStatus, purgeDate, type Gym } from '../store'
 import { colors, fonts, useAccent, useIsDesktop } from '../theme'
@@ -73,7 +74,7 @@ export default function Clients({
     >
       <View style={[styles.headerRow, !isDesktop && styles.sidePad]}>
         <View>
-          <Text style={styles.title}>Clientes</Text>
+          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} style={styles.title}>Clientes</Text>
           <Text style={styles.subtitle}>
             {counts.members} socios activos de {counts.all}
           </Text>

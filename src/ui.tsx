@@ -8,7 +8,6 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   TextInput,
   View,
   type StyleProp,
@@ -16,6 +15,7 @@ import {
   type TextStyle,
   type ViewStyle,
 } from 'react-native'
+import { INPUT_FONT_SCALE_CAP, Text } from './text'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { Circle, Defs, Pattern, Rect } from 'react-native-svg'
 import { BuildingIcon, CashInIcon, CashOutIcon, CloseIcon, CrownIcon, GymRayLogo, TrashIcon } from './icons'
@@ -100,7 +100,7 @@ export function Sheet({
           >
             {!isDesktop && <View style={styles.dragHandle} />}
             <View style={styles.sheetHeader}>
-              <Text style={styles.sheetTitle} numberOfLines={1}>
+              <Text style={styles.sheetTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
                 {title}
               </Text>
               <Pressable
@@ -264,6 +264,7 @@ export function StyledInput({
     >
       {leftIcon && <View style={styles.inputIconLeft}>{leftIcon}</View>}
       <TextInput
+        maxFontSizeMultiplier={INPUT_FONT_SCALE_CAP}
         ref={inputRef}
         placeholderTextColor={colors.fog}
         selectionColor={accent}
@@ -321,7 +322,14 @@ export function PrimaryButton({
       ]}
     >
       {icon}
-      <Text style={[styles.primaryBtnText, { color: textColor }]}>{children}</Text>
+      <Text
+        style={[styles.primaryBtnText, { color: textColor }]}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.6}
+      >
+        {children}
+      </Text>
     </Pressable>
   )
 }
@@ -614,6 +622,8 @@ const styles = StyleSheet.create({
     opacity: 0.35,
   },
   primaryBtnText: {
+    flexShrink: 1,
+    textAlign: 'center',
     fontFamily: fonts.displayBold,
     fontSize: 22,
     letterSpacing: 0.6,

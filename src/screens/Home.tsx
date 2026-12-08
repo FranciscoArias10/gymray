@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { Animated, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Animated, Pressable, ScrollView, StyleSheet, View } from 'react-native'
+import { Text } from '../text'
 import {
   AlertIcon,
   BankIcon,
@@ -198,7 +199,7 @@ export default function Home({
               )}
             </View>
 
-            <Text style={[styles.heroTotal, isDesktop && styles.heroTotalDesktop]}>
+            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} style={[styles.heroTotal, isDesktop && styles.heroTotalDesktop]}>
               {money(summary.salesTotal)}
             </Text>
 
@@ -240,8 +241,8 @@ export default function Home({
               { n: saleN, l: 'Membresías' },
             ].map((x) => (
               <View key={x.l} style={styles.statCard}>
-                <Text style={styles.statNum}>{x.n}</Text>
-                <Text style={styles.statLabel} numberOfLines={2}>
+                <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} style={styles.statNum}>{x.n}</Text>
+                <Text style={styles.statLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
                   {x.l}
                 </Text>
               </View>

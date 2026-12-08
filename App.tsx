@@ -13,7 +13,8 @@ import { useFonts } from 'expo-font'
 import { StatusBar } from 'expo-status-bar'
 import * as Updates from 'expo-updates'
 import { useEffect, useRef, useState } from 'react'
-import { Animated, AppState, Platform, Pressable, StyleSheet, Text, View } from 'react-native'
+import { Animated, AppState, Platform, Pressable, StyleSheet, View } from 'react-native'
+import { Text } from './src/text'
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context'
 import {
   ClockIcon,

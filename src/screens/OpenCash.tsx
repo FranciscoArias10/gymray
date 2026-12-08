@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { StyleSheet, Text, View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
+import { Text } from '../text'
 import { CheckIcon } from '../icons'
 import { cashSummaryForDay, dayKey, money, type Gym } from '../store'
 import { alpha, colors, fonts, useAccent } from '../theme'
@@ -29,11 +30,11 @@ export default function OpenCash({
       <View style={styles.summaryGrid}>
         <View style={styles.summaryBox}>
           <Text style={styles.summaryLabel}>Ventas en efectivo hoy</Text>
-          <Text style={[styles.summaryValue, { color: accent }]}>{money(summary.cashSales)}</Text>
+          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} style={[styles.summaryValue, { color: accent }]}>{money(summary.cashSales)}</Text>
         </View>
         <View style={styles.summaryBox}>
           <Text style={styles.summaryLabel}>Transferencias</Text>
-          <Text style={[styles.summaryValue, { color: colors.bone }]}>{money(summary.transferSales)}</Text>
+          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} style={[styles.summaryValue, { color: colors.bone }]}>{money(summary.transferSales)}</Text>
         </View>
       </View>
 

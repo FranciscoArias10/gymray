@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native'
+import { Text } from '../text'
 import {
   CheckIcon,
   ChevronIcon,
@@ -261,8 +262,8 @@ function DetailSheet({
           { n: stats.members, l: 'Socios' },
         ].map((x) => (
           <View key={x.l} style={styles.detailStatCard}>
-            <Text style={styles.detailStatNum}>{x.n}</Text>
-            <Text style={styles.detailStatLabel}>{x.l}</Text>
+            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} style={styles.detailStatNum}>{x.n}</Text>
+            <Text style={styles.detailStatLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{x.l}</Text>
           </View>
         ))}
       </View>
@@ -475,9 +476,13 @@ export default function Admin({
       <View style={[styles.headerRow, !isDesktop && styles.sidePad]}>
         <View style={styles.headerBrand}>
           <GymRayLogo size={48} />
-          <View>
-            <Text style={styles.kicker}>GymRay · Administrador</Text>
-            <Text style={styles.title}>Mis gimnasios</Text>
+          <View style={styles.headerText}>
+            <Text style={styles.kicker} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
+              GymRay · Administrador
+            </Text>
+            <Text style={styles.title} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
+              Mis gimnasios
+            </Text>
           </View>
         </View>
         <Pressable
@@ -507,7 +512,9 @@ export default function Admin({
               style={styles.heroStripes}
             />
             <Text style={styles.heroKicker}>Ingreso mensual recurrente</Text>
-            <Text style={styles.heroAmount}>{money(mrr)}</Text>
+            <Text style={styles.heroAmount} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5}>
+              {money(mrr)}
+            </Text>
             <Text style={styles.heroSub}>
               {count('active') + count('soon')} gimnasios pagando mensualidad
             </Text>
@@ -515,11 +522,15 @@ export default function Admin({
             <View style={styles.heroSubGrid}>
               <View style={styles.heroSubCard}>
                 <Text style={styles.heroSubLabel}>Cobrado en 30 días</Text>
-                <Text style={styles.heroSubVal}>{money(last30)}</Text>
+                <Text style={styles.heroSubVal} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5}>
+                  {money(last30)}
+                </Text>
               </View>
               <View style={styles.heroSubCard}>
                 <Text style={styles.heroSubLabel}>Por cobrar</Text>
-                <Text style={styles.heroSubVal}>{money(pending)}</Text>
+                <Text style={styles.heroSubVal} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5}>
+                  {money(pending)}
+                </Text>
               </View>
             </View>
           </View>
@@ -531,8 +542,12 @@ export default function Admin({
               { n: count('overdue') + count('suspended'), l: 'Con deuda' },
             ].map((x) => (
               <View key={x.l} style={styles.statCard}>
-                <Text style={styles.statNum}>{x.n}</Text>
-                <Text style={styles.statLabel}>{x.l}</Text>
+                <Text style={styles.statNum} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5}>
+                  {x.n}
+                </Text>
+                <Text style={styles.statLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
+                  {x.l}
+                </Text>
               </View>
             ))}
           </View>
@@ -713,9 +728,15 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   headerBrand: {
+    flex: 1,
+    minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 14,
+  },
+  headerText: {
+    flex: 1,
+    minWidth: 0,
   },
   kicker: {
     fontFamily: fonts.sansBold,

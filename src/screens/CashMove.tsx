@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { Pressable, StyleSheet, View } from 'react-native'
+import { Text } from '../text'
 import { AlertIcon, CashInIcon, CashOutIcon } from '../icons'
 import { cashSummaryForDay, dayKey, money, type CashMoveKind, type Gym } from '../store'
 import { alpha, colors, fonts, useAccent } from '../theme'
@@ -64,7 +65,7 @@ export default function CashMove({
 
       <View style={styles.drawerCard}>
         <Text style={styles.drawerLabel}>Efectivo en caja ahora</Text>
-        <Text style={[styles.drawerValue, { color: accent }]}>{money(summary.cashInDrawer)}</Text>
+        <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} style={[styles.drawerValue, { color: accent }]}>{money(summary.cashInDrawer)}</Text>
         <Text style={styles.drawerMeta}>
           Ventas {money(summary.cashSales)}
           {summary.deposits > 0 ? ` · Fondo +${money(summary.deposits)}` : ''}

@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { StyleSheet, Text, View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
+import { Text } from '../text'
 import { UserPlusIcon } from '../icons'
 import { type Gym } from '../store'
 import { alpha, colors, fonts } from '../theme'
