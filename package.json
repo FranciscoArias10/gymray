@@ -37,7 +37,7 @@
     "lint": "expo lint",
     "build:apk": "npx eas-cli@latest build -p android --profile preview",
     "update:apk": "npx eas-cli@latest update --channel preview --environment preview",
-    "deploy:web": "npx expo export --platform web && npx wrangler pages deploy dist --project-name gymray --branch main"
+    "deploy:web": "npx expo export --platform web && node scripts/fix-web-assets.js && npx wrangler pages deploy dist --project-name gymray --branch main"
   },
   "private": true
 }
