@@ -890,27 +890,16 @@ export function useGym() {
   )
 
   /** Indica si un correo pertenece a una cuenta. */
-  const accountExists = useCallback(async (email: string) => {
-    const e = email.trim().toLowerCase()
-    if (!e) return false
-    const { data, error } = await supabase.rpc('email_exists', { p_email: e })
-    if (error) {
-      console.warn('[supabase] email_exists', error.message)
-      return false
-    }
-    return Boolean(data)
-  }, [])
-
   /** Envía un código OTP de 6 dígitos al correo mediante Supabase Auth. */
   const sendResetCode = useCallback(
     async (email: string): Promise<string | null> => {
       const e = email.trim().toLowerCase()
-      if (!(await accountExists(e))) return 'No existe una cuenta con ese correo.'
+      // No revelamos si el correo existe: Supabase solo envía el código a cuentas reales.
       if (!root.session) await supabase.auth.signOut().catch(() => {})
       const { error } = await supabase.auth.resetPasswordForEmail(e)
       return error ? translateAuthError(error.message) : null
     },
-    [accountExists, root.session],
+    [root.session],
   )
 
   /** Limpia cualquier sesión temporal de recuperación si el usuario cierra el modal sin guardar. */
@@ -1114,7 +1103,6 @@ export function useGym() {
     login,
     logout,
     verifyPassword,
-    accountExists,
     sendResetCode,
     cancelRecovery,
     resetPassword,

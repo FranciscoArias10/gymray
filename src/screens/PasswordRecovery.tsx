@@ -123,8 +123,9 @@ export default function PasswordRecovery({
         <>
           <View style={styles.introBox}>
             <Text style={styles.introText}>
-              Enviamos un código a <Text style={[styles.bold, { color: accent }]}>{sentEmail}</Text>.
-              Cópialo y pégalo aquí (o escríbelo) para continuar.
+              Si <Text style={[styles.bold, { color: accent }]}>{sentEmail}</Text> tiene una cuenta,
+              te llegará un código en unos segundos. Revisa también la carpeta de spam y escríbelo
+              aquí para continuar.
             </Text>
           </View>
 
