@@ -24,7 +24,7 @@ export function StaffSheet({
   const valid =
     name.trim().length >= 2 &&
     /^\S+@\S+\.\S+$/.test(email.trim()) &&
-    password.length >= 6
+    password.length >= 8
 
   const submit = async () => {
     if (saving) return
@@ -66,7 +66,7 @@ export function StaffSheet({
           <Label>Contraseña</Label>
           <StyledInput
             autoCapitalize="none"
-            placeholder="Mínimo 6 caracteres"
+            placeholder="Mínimo 8 caracteres"
             value={password}
             onChangeText={setPassword}
             onSubmitEditing={() => {

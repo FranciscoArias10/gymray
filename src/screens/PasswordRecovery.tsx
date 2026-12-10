@@ -52,8 +52,8 @@ export default function PasswordRecovery({
       setErr('Escribe el código de 6 dígitos.')
       return
     }
-    if (password.length < 6) {
-      setErr('La contraseña debe tener al menos 6 caracteres.')
+    if (password.length < 8) {
+      setErr('La contraseña debe tener al menos 8 caracteres.')
       return
     }
     if (password !== confirm) {
@@ -151,7 +151,7 @@ export default function PasswordRecovery({
             <StyledInput
               secureTextEntry
               autoCapitalize="none"
-              placeholder="Mínimo 6 caracteres"
+              placeholder="Mínimo 8 caracteres"
               value={password}
               onChangeText={(v) => {
                 setPassword(v)

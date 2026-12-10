@@ -306,6 +306,11 @@ export const BILLING_SOON = 7
 export const GRACE_DAYS = 5
 export const BLOCK_DAYS = 15
 
+/** Un recepcionista solo puede borrar entradas recientes (para corregir errores).
+ *  La base de datos aplica la misma regla (migración 0004). */
+export const STAFF_EDIT_WINDOW = 15 * 60 * 1000
+export const canStaffEditEntry = (ts: number, now = Date.now()) => now - ts <= STAFF_EDIT_WINDOW
+
 export function billingStatus(g: GymData, now = Date.now()) {
   const b = g.billing
   const out = (
@@ -355,7 +360,7 @@ function translateAuthError(raw: string): string {
     return 'La nueva contraseña debe ser diferente a la anterior.'
   }
   if (low.includes('password should be at least') || low.includes('weak_password')) {
-    return 'La contraseña debe tener al menos 6 caracteres.'
+    return 'La contraseña debe tener al menos 8 caracteres.'
   }
   if (low.includes('invalid login') || low.includes('invalid_credentials')) {
     return 'Correo o contraseña incorrectos.'

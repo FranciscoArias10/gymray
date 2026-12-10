@@ -177,8 +177,8 @@ export default function Login({ gym }: { gym: Gym }) {
       setErr('Escribe un correo válido.')
       return
     }
-    if (f.password.length < 6) {
-      setErr('La contraseña debe tener al menos 6 caracteres.')
+    if (f.password.length < 8) {
+      setErr('La contraseña debe tener al menos 8 caracteres.')
       return
     }
     if (!(price > 0)) {

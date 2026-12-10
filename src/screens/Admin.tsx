@@ -89,7 +89,7 @@ function NewGymSheet({
   const valid =
     f.name.trim().length > 1 &&
     /^\S+@\S+\.\S+$/.test(f.email.trim()) &&
-    f.password.length >= 6 &&
+    f.password.length >= 8 &&
     n(f.price) > 0 &&
     (!assisted || n(f.setup) > 0) &&
     n(f.monthly) >= 0
@@ -133,7 +133,7 @@ function NewGymSheet({
           <Label>Contraseña inicial</Label>
           <StyledInput
             autoCapitalize="none"
-            placeholder="Mínimo 6 caracteres"
+            placeholder="Mínimo 8 caracteres"
             value={f.password}
             onChangeText={(password) => setF({ ...f, password })}
           />

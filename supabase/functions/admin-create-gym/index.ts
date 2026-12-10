@@ -44,8 +44,8 @@ Deno.serve(async (req) => {
     if (!name || !email) {
       return json({ error: 'Datos incompletos.' })
     }
-    if (password.length < 6) {
-      return json({ error: 'La contraseña debe tener al menos 6 caracteres.' })
+    if (password.length < 8) {
+      return json({ error: 'La contraseña debe tener al menos 8 caracteres.' })
     }
 
     const { data: created, error: createErr } = await admin.auth.admin.createUser({

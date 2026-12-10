@@ -35,7 +35,27 @@ Deno.serve(async (req) => {
 
     if (!owned) return json({ error: 'No autorizado.' }, 403)
 
+    // Recepcionistas de este gimnasio: se borran sus usuarios si no pertenecen
+    // a ningún otro gimnasio, para no dejar cuentas sueltas que aún pueden entrar.
+    const { data: staff } = await admin
+      .from('gym_members')
+      .select('user_id')
+      .eq('gym_id', gymId)
+      .eq('role', 'receptionist')
+    const staffIds = [...new Set((staff ?? []).map((m) => m.user_id as string))].filter(
+      (id) => id !== auth.user!.id,
+    )
+
     await admin.from('gyms').delete().eq('id', gymId)
+
+    for (const id of staffIds) {
+      const { count } = await admin
+        .from('gym_members')
+        .select('id', { count: 'exact', head: true })
+        .eq('user_id', id)
+      if (!count) await admin.auth.admin.deleteUser(id)
+    }
+
     await admin.auth.admin.deleteUser(auth.user.id)
 
     return json({ ok: true })

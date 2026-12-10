@@ -17,6 +17,7 @@ import {
   UnlockIcon,
 } from '../icons'
 import {
+  canStaffEditEntry,
   cashSummaryForDay,
   dayKey,
   longDate,
@@ -370,7 +371,11 @@ export default function Home({
                     <EntryRow
                       e={row.item}
                       onRemove={
-                        closed || readOnly ? undefined : () => gym.removeEntry(row.item.id)
+                        closed ||
+                        readOnly ||
+                        (isReceptionist && !canStaffEditEntry(row.item.ts))
+                          ? undefined
+                          : () => gym.removeEntry(row.item.id)
                       }
                     />
                   ) : (
