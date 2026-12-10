@@ -57,10 +57,14 @@ Deno.serve(async (req) => {
         gym_city: city,
         gym_price: price,
         gym_accent: '#c9f23a',
+        owner_name: name,
+      },
+      // La facturación va en app_metadata: solo el service role puede escribirla,
+      // así el registro público no puede elegir su propio precio.
+      app_metadata: {
         assisted,
         setup_fee: setupFee,
         monthly,
-        owner_name: name,
       },
     })
 
